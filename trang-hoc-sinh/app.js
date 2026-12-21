@@ -126,8 +126,7 @@ async function showLogin() {
     <div class="card narrow">
       <h1>Luyện Tiếng Anh 6</h1>
       <p class="muted">Global Success · Nghe · Nói · Đọc · Viết</p>
-      ${DEMO ? '<p class="demo">Bản chạy thử: dữ liệu chỉ lưu trên máy này. Mã vào lớp: 0000. Thử lớp 6/1, chọn tên, mã = 61 + số thứ tự (ví dụ 6105). <a href="giaovien.html">Mở trang giáo viên</a> (mật khẩu 1234).</p>' : ''}
-      <label>Mã vào lớp (cô cho)<input id="maVao" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+      ${DEMO ? '<p class="demo">Bản chạy thử: dữ liệu chỉ lưu trên máy này. Thử lớp 6/1, chọn tên, mã = 61 + số thứ tự (ví dụ 6105). <a href="giaovien.html">Mở trang giáo viên</a> (mật khẩu 1234).</p>' : ''}
       <label>Lớp<select id="lop"><option value="">Chọn lớp</option>${classes.map(c => `<option>${c}</option>`).join('')}</select></label>
       <label>Họ tên<select id="stt" disabled><option>Chọn lớp trước</option></select></label>
       <label>Mã 4 số<input id="ma" inputmode="numeric" maxlength="4" placeholder="Ví dụ 6105"></label>
@@ -135,23 +134,23 @@ async function showLogin() {
     </div>`;
   let loadedKey = '';
   const loadNames = async () => {
-    const lop = $('#lop').value, maVao = $('#maVao').value.trim(); if (!lop || !maVao) return;
-    const key = lop + '|' + maVao; if (key === loadedKey) return; // tranh tai lai lam mat ten da chon
+    const lop = $('#lop').value; if (!lop) return;
+    const key = lop; if (key === loadedKey) return; // tranh tai lai lam mat ten da chon
     loadedKey = key;
     const sel = $('#stt'); sel.disabled = true; sel.innerHTML = '<option>Đang tải...</option>';
     try {
-      const { students } = await api('listStudents', { lop, maVao });
+      const { students } = await api('listStudents', { lop });
       sel.innerHTML = '<option value="">Chọn tên em</option>' + students.map(s => `<option value="${s.stt}">${s.stt}. ${esc(s.ten)}</option>`).join('');
       sel.disabled = false;
     } catch (err) { loadedKey = ''; sel.innerHTML = '<option>Chưa tải được danh sách</option>'; alertBox(err.message); }
   };
-  $('#lop').onchange = loadNames; $('#maVao').onchange = loadNames;
+  $('#lop').onchange = loadNames;
   $('#go').onclick = async () => {
-    const lop = $('#lop').value, stt = $('#stt').value, ma = $('#ma').value.trim(), maVao = $('#maVao').value.trim();
+    const lop = $('#lop').value, stt = $('#stt').value, ma = $('#ma').value.trim();
     if (!lop || !stt || !ma) return alertBox('Em chọn lớp, tên và nhập mã nhé.');
     try {
-      const d = await api('login', { lop, stt, ma, maVao });
-      S.user = { lop, stt, ma, maVao }; S.data = d; sessionStorage.user = JSON.stringify(S.user);
+      const d = await api('login', { lop, stt, ma });
+      S.user = { lop, stt, ma }; S.data = d; sessionStorage.user = JSON.stringify(S.user);
       route();
     } catch (err) { alertBox(err.message); }
   };
@@ -168,12 +167,23 @@ function route() {
 }
 function tierBadge(skill) { const t = S.data.student.tiers?.[skill]; return t ? `<span class="tier ${t}">${SKILLS[skill]}: ${TIERS[t]}</span>` : ''; }
 
+// Tim bai o bat ky Unit nao (ma bai khong trung nhau, vi du U3-B2).
+function findTask(id) {
+  for (const [u, U] of Object.entries(CONTENT.units)) if (U.tasks[id]) return { ...U.tasks[id], id, unit: +u };
+  return null;
+}
+const isOpen = (id, unit) => { const a = (S.data.assignments || []).find(x => x.task === id); return a ? a.mo !== false : unit <= 1; };
+// Bai luyen them chi danh cho mot tang (onlyTier): chi hien voi em dung tang do.
+const visibleFor = (t, st) => !t.onlyTier || (st.tiers && st.tiers[t.skill] === t.onlyTier);
 function showHome() {
   const st = S.data.student, res = S.data.results || {}, asg = S.data.assignments || [];
-  const unit = 1, U = CONTENT.units[unit];
-  const cards = Object.entries(U.tasks).map(([id, t]) => {
+  const units = Object.keys(CONTENT.units).map(Number).sort((a, b) => a - b);
+  // Mac dinh mo Unit moi nhat co bai dang mo.
+  if (!S.unit || !CONTENT.units[S.unit]) S.unit = units.filter(u => Object.keys(CONTENT.units[u].tasks).some(id => isOpen(id, u))).pop() || units[0];
+  const unit = S.unit, U = CONTENT.units[unit];
+  const cards = Object.entries(U.tasks).filter(([, t]) => visibleFor(t, st)).map(([id, t]) => {
     const r = res[id], a = asg.find(x => x.task === id);
-    const open = !a || a.mo !== false;
+    const open = isOpen(id, unit);
     const skillTier = t.skill === 'tongket' ? '' : `<span class="tier ${st.tiers[t.skill]}">${TIERS[st.tiers[t.skill]]}</span>`;
     const status = r ? `<span class="ok">Đã làm ${r.attempts} lần · cao nhất ${r.best}/10${r.approved != null && r.approved !== '' ? ` · cô duyệt ${r.approved}` : ''}</span>` : '<span class="muted">Chưa làm</span>';
     const locked = t.once && r;
@@ -188,6 +198,7 @@ function showHome() {
     <div class="top"><div><b>${esc(st.ten)}</b> · Lớp ${esc(st.lop)}</div><button class="link" id="out">Đổi tài khoản</button></div>
     <div class="card"><div class="tiers">${Object.keys(SKILLS).map(tierBadge).join('')}</div>
       <p class="muted">Tầng của em được xếp lại sau mỗi bài tổng kết Unit.</p></div>
+    ${units.length > 1 ? `<div class="tabs units">${units.map(u => `<button data-unit="${u}" class="${u === unit ? 'on' : ''}">Unit ${u}</button>`).join('')}</div>` : ''}
     <h2>Unit ${unit}: ${esc(U.title)}</h2>
     <div class="tasks">${cards}</div>
     <h2>Tự luyện</h2>
@@ -195,22 +206,27 @@ function showHome() {
       <p class="muted">Em có thể làm lại bất kỳ bài nào, bao nhiêu lần cũng được.</p></div>`;
   $('#out').onclick = () => { sessionStorage.removeItem('user'); S = { user: null, data: null }; showLogin(); };
   app().querySelectorAll('[data-task]').forEach(b => b.onclick = () => startTask(b.dataset.task));
+  app().querySelectorAll('[data-unit]').forEach(b => b.onclick = () => { S.unit = +b.dataset.unit; showHome(); });
   if ($('#tl')) $('#tl').onclick = () => runItems({ id: 'TL', title: 'Tự luyện từ vựng', skill: 'noi', tier: '', intro: 'Luyện lại các từ em đọc chưa tốt.', items: weak.map(w => ({ t: 'speak', text: w })) });
 }
 
 // ====== Bat dau bai ======
 function startTask(id) {
-  const t = CONTENT.units[1].tasks[id];
-  if (!t) return showHome();
+  const t = findTask(id);
+  if (!t || !visibleFor(t, S.data.student)) return showHome();
+  S.unit = t.unit;
   if (t.skill === 'tongket') {
     if (S.data.results?.[id]) { alertBox('Em đã làm bài tổng kết này rồi.'); return showHome(); }
     const items = [];
-    for (const sk of Object.keys(SKILLS)) for (const it of t.sections[sk][S.data.student.tiers[sk]]) items.push({ ...it, skill: sk });
-    return runItems({ id, title: t.title, skill: 'tongket', tier: '', intro: 'Bài này làm một lần. Điểm từng kỹ năng dùng để xếp lại tầng cho Unit sau.', items, once: true });
+    for (const sk of Object.keys(SKILLS)) { const sec = t.sections[sk] || {}; for (const it of (sec[S.data.student.tiers[sk]] || sec.vung || Object.values(sec)[0] || [])) items.push({ ...it, skill: sk }); }
+    return runItems({ id, unit: t.unit, title: t.title, skill: 'tongket', tier: '', intro: 'Bài này làm một lần. Điểm từng kỹ năng dùng để xếp lại tầng cho Unit sau.', items, once: true });
   }
-  const tier = S.data.student.tiers[t.skill];
+  // Thieu tang cua em thi lay tang gan nhat, khong de trang bi loi.
+  let tier = S.data.student.tiers[t.skill];
+  if (!t.tiers[tier]) tier = ['vung', 'nen', 'vuon'].find(k => t.tiers[k]);
+  if (!tier) return showHome();
   const v = t.tiers[tier];
-  runItems({ id, title: t.title, skill: t.skill, tier, intro: v.intro, passage: v.passage, script: v.script, items: v.items });
+  runItems({ id, unit: t.unit, title: t.title, skill: t.skill, tier, intro: v.intro, passage: v.passage, script: v.script, items: v.items });
 }
 function showEntry() {
   const e = CONTENT.entry, items = [];
@@ -312,12 +328,12 @@ function bindItem(it, i, s, task) {
       if (n < it.minWords) return fb.innerHTML = `<span class="bad">Bài cần ít nhất ${it.minWords} từ, em đang có ${n} từ.</span>`;
       fb.innerHTML = '<span class="muted">Máy đang đọc bài của em...</span>';
       try {
-        let r = await api('checkWriting', { ...S.user, prompt: it.prompt, text, tier: task.tier, unit: 1 });
+        let r = await api('checkWriting', { ...S.user, prompt: it.prompt, text, tier: task.tier, unit: task.unit || 1 });
         // Nhieu ban cung nop: may cham bao ban thi tu doi roi gui lai, em khong can bam lai.
         for (let k = 1; r && r.busy && k <= 6; k++) {
           for (let t = 20; t > 0; t--) { fb.innerHTML = `<span class="muted">Đang chờ chấm vì nhiều bạn cùng nộp... máy tự gửi lại sau ${t} giây (lần ${k}).</span>`; await new Promise(z => setTimeout(z, 1000)); }
           fb.innerHTML = '<span class="muted">Máy đang đọc bài của em...</span>';
-          r = await api('checkWriting', { ...S.user, prompt: it.prompt, text, tier: task.tier, unit: 1 });
+          r = await api('checkWriting', { ...S.user, prompt: it.prompt, text, tier: task.tier, unit: task.unit || 1 });
         }
         if (r && r.busy) throw new Error('Máy chấm vẫn đang bận. Em bấm Kiểm tra lại sau vài phút nhé.');
         s.checks++; if (s.first == null) { s.first = text; s.firstReport = r; }

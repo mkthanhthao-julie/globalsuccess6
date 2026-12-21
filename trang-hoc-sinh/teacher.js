@@ -9,8 +9,10 @@ async function api(action, data = {}) {
   const j = await res.json(); if (j.error) throw new Error(j.error); return j;
 }
 function toast(m) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.append(d); setTimeout(() => d.remove(), 3500); }
-const TASKS = Object.entries(CONTENT.units[1].tasks).map(([id, t]) => ({ id, ...t }));
-const taskName = id => id === 'DAUVAO' ? 'Kiểm tra đầu vào' : id === 'TL' ? 'Tự luyện' : (TASKS.find(t => t.id === id)?.title || id);
+// Moi Unit trong content.js deu duoc doc (U1-B1 ... U6-TK, ca bai luyen them chi cho tang Vung).
+const TASKS = Object.entries(CONTENT.units).flatMap(([u, U]) => Object.entries(U.tasks).map(([id, t]) => ({ id, unit: +u, ...t })));
+const taskItems = t => [...Object.values(t.tiers || {}), ...Object.values(t.sections || {}).flatMap(x => Object.values(x))].flatMap(b => Array.isArray(b) ? b : b.items || []);
+const taskName = id => id === 'DAUVAO' ? 'Kiểm tra đầu vào' : id === 'TL' ? 'Tự luyện' : ((t => t ? `U${t.unit} · ${t.title}` : id)(TASKS.find(t => t.id === id)));
 function reportHtml(r, score) {
   const tc = r.tieuChi || {}, names = { taskResponse: 'Task Response', coherenceCohesion: 'Coherence & Cohesion', lexicalResource: 'Lexical Resource', grammaticalRange: 'Grammatical Range & Accuracy' };
   return `<div class="report"><b>Bảng lỗi bản đầu</b>${(r.loi || []).length ? `<table><tr><th>Câu gốc có lỗi</th><th>Loại lỗi</th><th>Câu đã sửa</th><th>Giải thích ngắn gọn</th></tr>${r.loi.map(e => `<tr><td>${esc(e.cauGoc)}</td><td>${esc(e.loaiLoi)}</td><td>${esc(e.suaGoiY)}</td><td>${esc(e.giaiThich)}</td></tr>`).join('')}</table>` : ' không có lỗi'}
@@ -49,8 +51,9 @@ function viewSubmissions() {
   const { students, results } = T.data;
   const latest = results.slice().sort((a, b) => a.time < b.time ? 1 : -1)[0];
   const sel = T.task || (latest && latest.taskId) || 'U1-B1';
-  const opts = [['DAUVAO', 'Kiểm tra đầu vào'], ...TASKS.map(t => [t.id, t.title])].map(([id, n]) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
-  const isWrite = sel === 'U1-B5' || sel === 'U1-TK' || sel === 'DAUVAO';
+  const opts = [['DAUVAO', 'Kiểm tra đầu vào'], ...TASKS.map(t => [t.id, `Unit ${t.unit} · ${t.title}`])].map(([id, n]) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const selT = TASKS.find(t => t.id === sel);
+  const isWrite = sel === 'DAUVAO' || (selT && taskItems(selT).some(it => it.t === 'write'));
   const rows = students.map(s => {
     const rs = first(results, s.stt, sel);
     if (!rs.length) return { s, html: `<tr><td>${s.stt}</td><td>${esc(s.ten)}</td><td colspan="5" class="muted">Chưa nộp</td></tr>`, flag: 0 };
@@ -144,8 +147,10 @@ function viewAssign() {
   const base = location.href.replace(/giaovien\.html.*$/, '');
   $('#view').innerHTML = `<div class="card"><p>Bật bài cần giao và chọn hạn nộp. Bài chưa bật thì học sinh thấy "Chưa mở". Gửi link bài cho lớp qua Zalo; học sinh đăng nhập xong sẽ vào thẳng bài đó, đúng tầng của mình.</p></div>
   <table><tr><th>Bài</th><th>Giao sau</th><th>Mở</th><th>Hạn nộp</th><th>Nội dung</th><th>Link gửi học sinh</th></tr>
-  ${[{ id: 'DAUVAO', title: 'Kiểm tra đầu vào', after: 'Đầu năm' }, ...TASKS].map(t => { const a = list.find(x => x.task === t.id) || {}; const link = base + (t.id === 'DAUVAO' ? '' : '?bai=' + t.id);
-    return `<tr><td>${esc(t.title)}</td><td>${esc(t.after)}</td><td><input type="checkbox" data-mo="${t.id}" ${a.mo !== false ? 'checked' : ''} style="width:auto"></td><td><input type="date" data-han="${t.id}" value="${esc(a.han || '')}"></td><td><button data-xem="${t.id}">Xem nội dung</button></td><td><button data-copy="${esc(link)}">Sao chép link</button></td></tr>`; }).join('')}</table>
+  ${[{ id: 'DAUVAO', title: 'Kiểm tra đầu vào', after: 'Đầu năm', unit: 0 }, ...TASKS].map((t, i, all) => { const a = list.find(x => x.task === t.id); const link = base + (t.id === 'DAUVAO' ? '' : '?bai=' + t.id);
+    const on = a ? a.mo !== false : t.unit <= 1;
+    const head = t.unit && (!all[i - 1] || all[i - 1].unit !== t.unit) ? `<tr><th colspan="6">Unit ${t.unit}: ${esc(CONTENT.units[t.unit].title)}</th></tr>` : '';
+    return `${head}<tr><td>${esc(t.title)}${t.onlyTier ? ` <span class="tier ${t.onlyTier}">chỉ tầng ${TIERS[t.onlyTier]}</span>` : ''}</td><td>${esc(t.after)}</td><td><input type="checkbox" data-mo="${t.id}" ${on ? 'checked' : ''} style="width:auto"></td><td><input type="date" data-han="${t.id}" value="${esc(a && a.han || '')}"></td><td><button data-xem="${t.id}">Xem nội dung</button></td><td><button data-copy="${esc(link)}">Sao chép link</button></td></tr>`; }).join('')}</table>
   <div class="card"><button class="primary" id="save">Lưu</button></div>`;
   app().querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.dataset.copy); toast('Đã sao chép link'); });
   app().querySelectorAll('[data-xem]').forEach(b => b.onclick = () => previewTask(b.dataset.xem));
@@ -156,39 +161,96 @@ function viewAssign() {
 }
 
 // ---- Xem truoc noi dung bai (giao vien xem du cac tang, co dap an) ----
-function itemHtml(it, i) {
-  const n = '', ex = it.explain ? `<br><small class="muted">Giải thích: ${esc(it.explain)}</small>` : '';
-  const au = it.audio ? `<div class="muted">🔊 Máy đọc: “${esc(it.audio)}”</div>` : '';
-  const ps = it.passage ? `<div class="pv-passage">${esc(it.passage).replace(/\n/g, '<br>')}</div>` : '';
+// Phieu bai tap: trinh bay nhu phieu in A4, co the in tung tang hoac ca 3 tang, dap an o trang rieng.
+const LET = 'ABCDEFGH';
+const lines = n => '<div class="ws-lines">' + '<div></div>'.repeat(n) + '</div>';
+const blank = q => /_{2,}/.test(q) ? esc(q).replace(/_{2,}/g, '<span class="ws-blank"></span>') : esc(q) + ' <span class="ws-blank"></span>';
+function wsItem(it, i) {
+  const no = `<b class="ws-no">${i + 1}.</b> `;
+  const ps = it.passage ? `<div class="ws-passage">${esc(it.passage).replace(/\n/g, '<br>')}</div>` : '';
   switch (it.t) {
-    case 'speak': return `<li>${n}${it.emoji || ''} Đọc to: <b>${esc(it.text)}</b>${it.vi ? ` <span class="muted">(${esc(it.vi)})</span>` : ''}</li>`;
-    case 'mcq': return `<li>${ps}${au}${n}${esc(it.q)}<br>${it.options.map((o, k) => k === it.a ? `<span class="good">✔ ${esc(o)}</span>` : esc(o)).join(' · ')}${ex}</li>`;
-    case 'tf': return `<li>${ps}${au}${n}${esc(it.q)} <span class="good">→ ${it.a ? 'True' : 'False'}</span>${ex}</li>`;
-    case 'gap': return `<li>${ps}${au}${n}${esc(it.q)} <span class="good">→ ${esc((it.a || []).join(' / '))}</span>${ex}</li>`;
-    case 'order': return `<li>${n}Sắp xếp: ${esc(it.words.join(' / '))} <span class="good">→ ${esc(it.a)}</span></li>`;
-    case 'write': return `<li>${n}Viết: ${esc(it.prompt)} <span class="muted">(${it.minWords} đến ${it.maxWords} từ)</span>${it.hints ? `<br><small class="muted">Gợi ý: ${esc(it.hints.join(' | '))}</small>` : ''}</li>`;
-    default: return `<li>${n}${esc(JSON.stringify(it))}</li>`;
+    case 'mcq': return `<li class="ws-q">${ps}${no}${it.audio ? '🎧 ' : ''}${esc(it.q).replace(/_{2,}/g, '<span class="ws-blank"></span>')}<div class="ws-opts">${it.options.map((o, k) => `<span><b>${LET[k]}.</b> ${esc(o)}</span>`).join('')}</div></li>`;
+    case 'tf': return `<li class="ws-q ws-tf">${ps}${no}${it.audio ? '🎧 ' : ''}${esc(it.q)}<span class="ws-box">T</span><span class="ws-box">F</span></li>`;
+    case 'gap': return `<li class="ws-q">${ps}${no}${it.audio ? '🎧 ' : ''}${blank(it.q)}</li>`;
+    case 'order': return `<li class="ws-q">${no}${it.words.map(w => `<span class="ws-word">${esc(w)}</span>`).join(' ')}${lines(1)}</li>`;
+    case 'write': { const n = Math.max(5, Math.ceil((it.maxWords || 60) / 9)); return `<li class="ws-q">${no}${esc(it.prompt)} <i>(${it.minWords} – ${it.maxWords} từ)</i>${it.hints ? `<div class="ws-hint">Gợi ý: ${it.hints.map(esc).join(' · ')}</div>` : ''}${lines(n)}</li>`; }
+    default: return `<li class="ws-q">${no}${esc(it.text || it.q || '')}</li>`;
   }
 }
-function blockHtml(title, b) {
+function wsSpeak(items) {
+  return `<table class="ws-speak"><tr><th>#</th><th>Từ / câu</th><th>Nghĩa</th><th>Em đọc to 3 lần</th></tr>${items.map((it, i) => `<tr><td>${i + 1}</td><td><b>${it.emoji || ''} ${esc(it.text)}</b></td><td>${esc(it.vi || '')}</td><td class="ws-ticks">☐ ☐ ☐</td></tr>`).join('')}</table>`;
+}
+function wsKeyItem(it, i) {
+  const n = i + 1;
+  switch (it.t) {
+    case 'mcq': return `${n}. ${LET[it.a]} (${esc(it.options[it.a])})`;
+    case 'tf': return `${n}. ${it.a ? 'T' : 'F'}`;
+    case 'gap': return `${n}. ${esc((it.a || []).join(' / '))}`;
+    case 'order': return `${n}. ${esc(it.a)}`;
+    case 'speak': return '';
+    case 'write': return `${n}. Bài viết: cô chấm theo tiêu chí trên web.`;
+    default: return '';
+  }
+}
+// Mot "khoi" = mot phan bai (intro, doan van, bai nghe, cau hoi). Tra ve { html, key }.
+function wsBlock(title, b, ex) {
   const items = Array.isArray(b) ? b : b.items || [];
-  return `<div class="pv-block"><h3>${title}</h3>${b.intro ? `<p class="muted">${esc(b.intro)}</p>` : ''}${b.passage ? `<div class="pv-passage">${esc(b.passage).replace(/\n/g, '<br>')}</div>` : ''}${b.script ? `<div class="pv-passage"><b>Bài nghe:</b><br>${b.script.map(esc).join('<br>')}</div>` : ''}<ol class="pv-list">${items.map(itemHtml).join('')}</ol></div>`;
+  const speakOnly = items.length && items.every(it => it.t === 'speak');
+  const listen = b.script || items.some(it => it.audio);
+  const head = `<h3 class="ws-ex"><span>Exercise ${ex}</span> ${esc(title)}</h3>${b.intro ? `<p class="ws-intro">${esc(b.intro)}</p>` : ''}${listen ? '<p class="ws-note">🎧 Nghe bài trên web (máy đọc giọng chuẩn) hoặc nghe cô đọc, rồi làm bài.</p>' : ''}`;
+  const passage = b.passage ? `<div class="ws-passage">${esc(b.passage).replace(/\n/g, '<br>')}</div>` : '';
+  const body = speakOnly ? wsSpeak(items) : `<ol class="ws-list">${items.map(wsItem).join('')}</ol>`;
+  const key = items.map(wsKeyItem).filter(Boolean);
+  const script = b.script ? b.script : items.filter(it => it.audio).map((it, i) => `${i + 1}. ${it.audio}`);
+  return {
+    html: `<section class="ws-block">${head}${passage}${body}</section>`,
+    key: (key.length || script.length) ? `<div class="ws-keyblock"><b>Exercise ${ex}.</b> ${key.join(' &nbsp; ')}${script.length ? `<div class="ws-script"><i>Bài nghe:</i> ${script.map(esc).join(' / ')}</div>` : ''}</div>` : ''
+  };
+}
+function wsSheet({ title, sub, tier, blocks }) {
+  const parts = blocks.map((x, i) => wsBlock(x.title, x.b, i + 1));
+  const sheet = `<article class="ws-sheet">
+    <header class="ws-top"><div>THCS Nguyễn Công Trứ · Tiếng Anh 6 Global Success</div><div>${tier ? `<span class="tier ${tier}">Tầng ${TIERS[tier]}</span>` : ''}</div></header>
+    <h1 class="ws-title">PHIẾU BÀI TẬP</h1><p class="ws-sub">${esc(title)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</p>
+    <div class="ws-info"><span>Họ và tên: <i></i></span><span>Lớp: <i></i></span><span>Ngày: <i></i></span><span>Điểm: <i></i></span></div>
+    ${parts.map(p => p.html).join('')}
+    <footer class="ws-foot">🌈 Cố lên! Làm xong em có thể luyện lại trên web bao nhiêu lần cũng được.</footer></article>`;
+  const key = `<h3 class="ws-keytier">${tier ? `Tầng ${TIERS[tier]}` : 'Đáp án'}</h3>${parts.map(p => p.key).join('') || '<p class="ws-intro">Phần này không có đáp án cố định (luyện nói, cô chấm bài viết).</p>'}`;
+  return { sheet, key, title };
+}
+function wsBuild(id, only) {
+  const tiers = only ? [only] : TIER_ORDER;
+  if (id === 'DAUVAO') {
+    const e = CONTENT.entry;
+    return [wsSheet({ title: e.title, sub: 'Đầu năm học', tier: '', blocks: Object.entries(e.sections).map(([k, v]) => ({ title: SKILLS[k], b: v })) })];
+  }
+  const t = TASKS.find(x => x.id === id), title = `Unit ${t.unit}: ${CONTENT.units[t.unit].title} · ${t.title}`;
+  if (t.sections) return tiers.map(r => wsSheet({ title, sub: t.after, tier: r, blocks: Object.entries(t.sections).filter(([, x]) => x[r]).map(([k, x]) => ({ title: SKILLS[k], b: x[r] })) }));
+  return tiers.filter(r => t.tiers[r]).map(r => wsSheet({ title, sub: t.after, tier: r, blocks: [{ title: '', b: t.tiers[r] }] }));
 }
 function previewTask(id) {
-  let title, body = '';
-  if (id === 'DAUVAO') {
-    const e = CONTENT.entry; title = e.title;
-    body = Object.entries(e.sections).map(([k, v]) => blockHtml(SKILLS[k], v)).join('');
-  } else {
-    const t = TASKS.find(x => x.id === id); title = t.title + ' · ' + t.after;
-    if (t.sections) body = Object.entries(t.sections).map(([k, tiers]) => `<h2>${SKILLS[k]}</h2>` + TIER_ORDER.filter(r => tiers[r]).map(r => blockHtml('Tầng ' + TIERS[r], tiers[r])).join('')).join('');
-    else body = TIER_ORDER.filter(r => t.tiers[r]).map(r => blockHtml('Tầng ' + TIERS[r], t.tiers[r])).join('');
-  }
-  const m = document.createElement('div'); m.className = 'modal';
-  m.innerHTML = `<div class="card pv"><div class="pv-head"><h2>${esc(title)}</h2><button id="pvClose">Đóng</button></div><p class="muted">Đây là bản xem của cô, có đáp án. Học sinh chỉ thấy đúng tầng của mình và không thấy đáp án.</p>${body}</div>`;
+  const t = TASKS.find(x => x.id === id);
+  const avail = id === 'DAUVAO' ? [] : TIER_ORDER.filter(r => t.sections ? Object.values(t.sections).some(x => x[r]) : t.tiers[r]);
+  const m = document.createElement('div'); m.className = 'modal ws-modal';
+  m.innerHTML = `<div class="card pv"><div class="pv-head no-print"><b>Phiếu bài tập</b>
+      ${avail.length > 1 ? `<label class="ws-ctl">Tầng <select id="wsTier"><option value="">Cả ${avail.length} tầng</option>${avail.map(r => `<option value="${r}">${TIERS[r]}</option>`).join('')}</select></label>` : ''}
+      <label class="ws-ctl"><input type="checkbox" id="wsKey" checked style="width:auto;display:inline"> Kèm đáp án</label>
+      <button class="primary" id="wsPrint">🖨️ In A4</button><button id="pvClose">Đóng</button></div>
+    <p class="muted no-print">Mỗi tầng là một trang A4 riêng, đáp án các tầng gom ở trang cuối. Học sinh trên web chỉ thấy đúng tầng của mình.</p><div id="wsBody"></div></div>`;
   document.body.append(m);
+  const draw = () => {
+    const sel = $('#wsTier', m)?.value || '', withKey = $('#wsKey', m).checked;
+    const ws = wsBuild(id, sel);
+    // Dap an cua moi tang gom vao mot trang cuoi cho do ton giay.
+    $('#wsBody', m).innerHTML = ws.map(x => x.sheet).join('') + (withKey ? `<article class="ws-sheet ws-key"><header class="ws-top"><div>ĐÁP ÁN · ${esc(ws[0].title)}</div><div>Dành cho giáo viên</div></header>${ws.map(x => x.key).join('')}</article>` : '');
+  };
+  draw();
+  if ($('#wsTier', m)) $('#wsTier', m).onchange = draw;
+  $('#wsKey', m).onchange = draw;
+  $('#wsPrint', m).onclick = () => { document.body.classList.add('ws-printing'); window.print(); };
+  window.onafterprint = () => document.body.classList.remove('ws-printing');
   m.onclick = e => { if (e.target === m) m.remove(); };
-  m.querySelector('#pvClose').onclick = () => m.remove();
+  $('#pvClose', m).onclick = () => m.remove();
 }
 
 (async () => { if (sessionStorage.tpw) { T.pw = sessionStorage.tpw; return load(); } login(); })();

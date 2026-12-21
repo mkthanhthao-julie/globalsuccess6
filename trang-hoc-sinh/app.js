@@ -314,10 +314,14 @@ function bindItem(it, i, s, task) {
   if (it.t === 'write') {
     s.checks = 0; s.first = null; s.errors = null;
     const ta = $('textarea', el), wc = $('.wc', el);
+    // Bai kiem tra (dau vao, tong ket Unit): viet mot lan, may cham, khong hien loi de sua.
+    const testMode = !!task.once;
+    if (testMode) $('.check', el).textContent = 'Lưu bài viết';
     ta.oninput = () => { const n = ta.value.trim().split(/\s+/).filter(Boolean).length; wc.textContent = `${n} từ (cần ${it.minWords} đến ${it.maxWords})`; s.errors = null; };
     $('.check', el).onclick = async () => {
       const text = ta.value.trim(), n = text.split(/\s+/).filter(Boolean).length;
       if (n < it.minWords) return fb.innerHTML = `<span class="bad">Bài cần ít nhất ${it.minWords} từ, em đang có ${n} từ.</span>`;
+      if (testMode && !(await ask('Bài viết trong bài kiểm tra chỉ lưu một lần, sau đó không sửa được. Em lưu bài chưa?'))) return;
       fb.innerHTML = '<span class="muted">Máy đang đọc bài của em...</span>';
       try {
         let r = await api('checkWriting', { ...S.user, prompt: it.prompt, text, tier: task.tier, unit: task.unit || 1 });
@@ -330,6 +334,7 @@ function bindItem(it, i, s, task) {
         if (r && r.busy) throw new Error('Máy chấm vẫn đang bận. Em bấm Kiểm tra lại sau vài phút nhé.');
         s.checks++; if (s.first == null) { s.first = text; s.firstReport = r; }
         s.errors = r.errors; s.ai = r; s.text = text;
+        if (testMode) { ta.disabled = true; $('.check', el).remove(); fb.innerHTML = '<span class="lv good">Đã lưu bài viết.</span> <small class="muted">Điểm sẽ hiện khi em nộp cả bài.</small>'; return; }
         fb.innerHTML = r.errors.length
           ? `<b>Máy tìm thấy ${r.errors.length} lỗi, em sửa rồi bấm Kiểm tra lại:</b><ul>${r.errors.map(e => `<li><span class="w-bad">${esc(e.doan)}</span>: ${esc(e.goiY)}</li>`).join('')}</ul><small class="muted">Lần kiểm tra ${s.checks}</small>`
           : `<span class="lv good">Không còn lỗi. Em bấm Nộp bài được rồi!</span><br>${esc(r.nhanXet || '')}`;
@@ -348,7 +353,7 @@ function demoSpeak(it, s, fb) {
 // Bao cao bai viet theo khung cham cua co: bang loi (cua ban dau), nhan xet 4 tieu chi, diem, ban viet lai sach.
 function writingReport(s) {
   const f = s.firstReport || {};
-  return { loi: f.loi || [], banVietLai: f.banVietLai || '', canKiemTraDe: f.canKiemTraDe || [], tieuChi: s.ai.tieuChi || {}, doTinCay: s.ai.doTinCay || '' };
+  return { loi: f.loi || [], banVietLai: f.banVietLai || '', canKiemTraDe: f.canKiemTraDe || [], tieuChi: f.tieuChi || {}, doTinCay: f.doTinCay || '' };
 }
 function reportHtml(r, score) {
   const tc = r.tieuChi || {}, names = { taskResponse: 'Task Response (đúng yêu cầu đề)', coherenceCohesion: 'Coherence & Cohesion (mạch lạc, liên kết)', lexicalResource: 'Lexical Resource (từ vựng)', grammaticalRange: 'Grammatical Range & Accuracy (ngữ pháp)' };
@@ -369,7 +374,8 @@ function gradeItem(it, s) {
     case 'gap': { const a = norm(s.answer || '').replace(/\s*\.\.\.\s*/g, ' '); return it.a.some(x => norm(x).replace(/\s*\.\.\.\s*/g, ' ') === a) ? 1 : 0; }
     case 'order': return norm((s.answer || []).join(' ')) === norm(it.a) ? 1 : 0;
     case 'speak': return s.score || 0;
-    case 'write': return s.ai ? s.ai.score / 10 : 0;
+    // Diem bai viet lay tu lan kiem tra dau tien (dung suc that cua em), cac lan sua sau chi de luyen.
+    case 'write': return s.firstReport ? s.firstReport.score / 10 : 0;
   }
 }
 
@@ -382,7 +388,7 @@ async function submitTask(task, items, st, t0) {
   for (let i = 0; i < items.length; i++) if (items[i].t === 'write') {
     const s = st[i], cur = $('#it' + i + ' textarea').value.trim();
     if (cur !== s.text) { $('#it' + i).scrollIntoView({ block: 'center' }); return alertBox('Em vừa sửa bài, bấm Kiểm tra lỗi lại trước khi nộp nhé.'); }
-    if (s.errors.length) {
+    if (s.errors.length && !task.once) {
       if (s.checks < 3) { $('#it' + i).scrollIntoView({ block: 'center' }); return alertBox(`Bài viết còn ${s.errors.length} lỗi. Em sửa xong rồi mới nộp được nhé.`); }
       flagged = true;
     }
@@ -399,7 +405,7 @@ async function submitTask(task, items, st, t0) {
     durationSec: Math.round((Date.now() - t0) / 1000), deviceId,
     details: items.map((it, i) => ({ t: it.t, q: it.text || it.q || it.a || '', ok: Math.round(per[i] * 100) })),
     speak: items.map((it, i) => it.t === 'speak' ? { word: it.text, pct: st[i].answer.pct, tries: st[i].tries } : null).filter(Boolean),
-    writing: w >= 0 ? { v1: st[w].first, v2: st[w].text, aiScore: st[w].ai.score, aiComment: st[w].ai.nhanXet, errorsLeft: st[w].errors.length, checks: st[w].checks, flagged, report: writingReport(st[w]) } : null
+    writing: w >= 0 ? { v1: st[w].first, v2: st[w].text, aiScore: st[w].firstReport.score, aiComment: st[w].firstReport.nhanXet, errorsLeft: st[w].errors.length, checks: st[w].checks, flagged, report: writingReport(st[w]) } : null
   };
   $('#submit').disabled = true; $('#submit').textContent = 'Đang nộp...';
   try {
@@ -418,7 +424,7 @@ function showResult(task, items, st, per, score, skillScores, r) {
     if (it.t === 'gap') ans = `Đáp án: ${esc(it.a[0])}`;
     if (it.t === 'order') ans = `Câu đúng: ${esc(it.a)}`;
     if (it.t === 'speak') ans = `${esc(it.text)}: ${st[i].answer.pct}% (${level(st[i].answer.pct)[0]})`;
-    if (it.t === 'write') ans = `Điểm máy đề xuất ${st[i].ai.score}/10, chờ cô duyệt. ${esc(st[i].ai.nhanXet || '')}${reportHtml(writingReport(st[i]), st[i].ai.score)}`;
+    if (it.t === 'write') ans = `Điểm máy đề xuất ${st[i].firstReport.score}/10 (tính theo bài viết lần đầu), chờ cô duyệt. ${esc(st[i].firstReport.nhanXet || '')}${reportHtml(writingReport(st[i]), st[i].firstReport.score)}`;
     return `<li class="${ok}">${ans}${it.explain && per[i] < 1 ? `<br><small>${esc(it.explain)}</small>` : ''}</li>`;
   }).join('');
   const skills = task.skill === 'tongket' || task.skill === 'dauvao'

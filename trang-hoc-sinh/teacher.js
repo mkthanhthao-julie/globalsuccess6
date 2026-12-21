@@ -47,7 +47,8 @@ function sameDevice(res, r) {
 }
 function viewSubmissions() {
   const { students, results } = T.data;
-  const sel = T.task || 'U1-B1';
+  const latest = results.slice().sort((a, b) => a.time < b.time ? 1 : -1)[0];
+  const sel = T.task || (latest && latest.taskId) || 'U1-B1';
   const opts = [['DAUVAO', 'Kiểm tra đầu vào'], ...TASKS.map(t => [t.id, t.title])].map(([id, n]) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const isWrite = sel === 'U1-B5' || sel === 'U1-TK' || sel === 'DAUVAO';
   const rows = students.map(s => {

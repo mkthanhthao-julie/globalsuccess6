@@ -52,8 +52,14 @@ function say(text, slow) {
 }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-// Ghi am: nhan dien giong noi + giu ban ghi tren may de em nghe lai (khong gui di dau).
-function listen() {
+// Ghi am: em bam de bat dau, doc xong tu bam Dung. Het gio thi may tu dung.
+// Gioi han: tu/cum tu 10 giay, cau 20 giay, bai noi dai 1 phut (co the dat rieng bang it.sec).
+function recLimit(it) {
+  if (it.sec) return it.sec;
+  const n = norm(it.text).split(' ').filter(Boolean).length;
+  return n <= 3 && !/[.?!]/.test(it.text) ? 10 : n <= 25 ? 20 : 60;
+}
+function listen(limitSec, onTick) {
   return new Promise(async (resolve, reject) => {
     if (!SR) return reject(new Error('Trình duyệt này chưa nhận diện được giọng nói. Em mở bằng Chrome trên điện thoại Android hoặc máy tính nhé.'));
     let rec, chunks = [], stream;
@@ -61,19 +67,29 @@ function listen() {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       rec = new MediaRecorder(stream); rec.ondataavailable = e => chunks.push(e.data); rec.start();
     } catch (e) { /* khong ghi duoc thi van cham */ }
-    const r = new SR(); r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 5;
-    let done = false;
-    const finish = (alts, err) => {
-      if (done) return; done = true;
+    const segs = []; // cac doan may da nghe xong, moi doan co nhieu cach nghe
+    let r, done = false, wanted = true, lastErr = null, left = limitSec;
+    const alts = () => { if (!segs.length) return []; const out = []; for (let k = 0; k < 5; k++) out.push(segs.map(g => g[Math.min(k, g.length - 1)]).join(' ').trim()); return [...new Set(out)]; };
+    const finish = () => {
+      if (done) return; done = true; wanted = false; clearInterval(timer);
+      try { r.stop(); } catch (e) {}
       const stop = () => { if (stream) stream.getTracks().forEach(t => t.stop()); };
-      if (rec && rec.state !== 'inactive') { rec.onstop = () => { stop(); resolve({ alts, err, audio: URL.createObjectURL(new Blob(chunks)) }); }; rec.stop(); }
-      else { stop(); resolve({ alts, err }); }
+      const res = { alts: alts(), err: segs.length ? null : lastErr };
+      if (rec && rec.state !== 'inactive') { rec.onstop = () => { stop(); res.audio = URL.createObjectURL(new Blob(chunks)); resolve(res); }; rec.stop(); }
+      else { stop(); resolve(res); }
     };
-    r.onresult = e => finish(Array.from(e.results[0]).map(a => a.transcript));
-    r.onerror = e => finish([], e.error);
-    r.onend = () => finish([]);
-    r.start();
-    listen.stop = () => r.stop();
+    const start = () => {
+      r = new SR(); r.lang = 'en-US'; r.continuous = true; r.interimResults = false; r.maxAlternatives = 5;
+      r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) segs.push(Array.from(e.results[i]).map(a => a.transcript)); };
+      r.onerror = e => { lastErr = e.error; if (e.error === 'not-allowed' || e.error === 'service-not-allowed') finish(); };
+      // Dien thoai hay tu tat khi em ngung mot chut: con gio thi nghe tiep.
+      r.onend = () => { if (wanted && left > 0) { try { start(); } catch (e) { finish(); } } else finish(); };
+      r.start();
+    };
+    const timer = setInterval(() => { left--; onTick && onTick(left); if (left <= 0) { clearInterval(timer); listen.stop(); } }, 1000);
+    onTick && onTick(left);
+    start();
+    listen.stop = () => { wanted = false; try { r.stop(); } catch (e) { finish(); } setTimeout(finish, 1500); };
   });
 }
 // Diem phat am = % tu cua cau mau ma may nghe ra (cho phep sai 1 chu voi tu dai).
@@ -269,9 +285,10 @@ function bindItem(it, i, s, task) {
     const btn = $('.rec', el);
     btn.onclick = async () => {
       if (btn.dataset.on) { listen.stop && listen.stop(); return; }
-      btn.dataset.on = 1; btn.textContent = '⏹️ Dừng'; fb.innerHTML = '<span class="muted">Em đọc đi...</span>';
+      const lim = recLimit(it);
+      btn.dataset.on = 1; fb.innerHTML = `<span class="muted">Em đọc đi, đọc xong thì bấm Dừng. Em có ${lim} giây.</span>`;
       try {
-        const r = await listen();
+        const r = await listen(lim, sec => { btn.textContent = `⏹️ Dừng (${sec}s)`; });
         if (DEMO && !r.alts.length && r.err) throw new Error('Bản xem trước này không dùng được micro (' + r.err + ').');
         const sc = speechScore(it.text, r.alts); s.tries++;
         if (s.score == null || sc.pct > s.score * 100) { s.score = sc.pct / 100; s.answer = { pct: sc.pct, heard: sc.heard, tries: s.tries }; }

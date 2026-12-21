@@ -9,8 +9,8 @@ const DemoServer = (() => {
   const cfg = { vuon: 8, nen: 5, pw: '1234' };
   const tierOf = s => s >= cfg.vuon ? 'vuon' : s >= cfg.nen ? 'vung' : 'nen';
   const wait = v => new Promise(r => setTimeout(() => r(v), 250));
-  function vao(d) { if (String(d.maVao || '').trim() !== '0000') throw new Error('Mã vào lớp chưa đúng (bản thử: 0000).'); }
-  function auth(d) { vao(d); if (code(d.lop, d.stt) !== String(d.ma)) throw new Error('Mã chưa đúng. Mã gồm 2 số của lớp và 2 số thứ tự, ví dụ 6105.'); }
+  // Ban thu: ma 4 so -> lop + so thu tu (6105 = lop 6/1, so 5).
+  function auth(d) { const m = String(d.ma || '').trim(), lop = m[0] + '/' + m[1], stt = +m.slice(2); if (!/^6[1-47]\d\d$/.test(m) || stt < 1 || stt > NAMES.length) throw new Error('Mã chưa đúng. Mã gồm 2 số của lớp và 2 số thứ tự, ví dụ 6105.'); d.lop = lop; d.stt = stt; }
   function summary(d, lop, stt) {
     const D = db(), out = {};
     D.results.filter(r => r.lop === lop && r.stt == stt).forEach(r => {
@@ -26,7 +26,6 @@ const DemoServer = (() => {
     return Object.keys(m).filter(w => m[w] < 50);
   }
   return {
-    listStudents: d => (vao(d), wait({ students: NAMES.map((ten, i) => ({ stt: i + 1, ten })) })),
     login: d => { auth(d); const D = db(); return wait({ student: { lop: d.lop, stt: d.stt, ten: NAMES[d.stt - 1], tiers: D.tiers[key(d.lop, d.stt)] || null }, results: summary(D, d.lop, d.stt), assignments: D.assign, weakWords: weak(d.lop, d.stt) }); },
     submit: d => {
       auth(d); const D = db();

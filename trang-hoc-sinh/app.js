@@ -121,39 +121,31 @@ function alertBox(msg) { const d = document.createElement('div'); d.className = 
 
 // ====== Dang nhap ======
 async function showLogin() {
-  const classes = ['6/1', '6/2', '6/3', '6/4', '6/7'];
+  // Chi nhap ma 4 so: may tra ve dung ten cua em de em xac nhan, khong hien danh sach ca lop.
   app().innerHTML = `
     <div class="card narrow">
       <h1>Luyện Tiếng Anh 6</h1>
       <p class="muted">Global Success · Nghe · Nói · Đọc · Viết</p>
-      ${DEMO ? '<p class="demo">Bản chạy thử: dữ liệu chỉ lưu trên máy này. Thử lớp 6/1, chọn tên, mã = 61 + số thứ tự (ví dụ 6105). <a href="giaovien.html">Mở trang giáo viên</a> (mật khẩu 1234).</p>' : ''}
-      <label>Lớp<select id="lop"><option value="">Chọn lớp</option>${classes.map(c => `<option>${c}</option>`).join('')}</select></label>
-      <label>Họ tên<select id="stt" disabled><option>Chọn lớp trước</option></select></label>
-      <label>Mã 4 số<input id="ma" inputmode="numeric" maxlength="4" placeholder="Ví dụ 6105"></label>
-      <button id="go" class="primary">Vào học</button>
+      ${DEMO ? '<p class="demo">Bản chạy thử: dữ liệu chỉ lưu trên máy này. Thử mã 6105 (lớp 6/1, số thứ tự 5). <a href="giaovien.html">Mở trang giáo viên</a> (mật khẩu 1234).</p>' : ''}
+      <label>Mã 4 số của em<input id="ma" inputmode="numeric" maxlength="4" placeholder="Ví dụ 6105" autocomplete="off"></label>
+      <p class="muted">Mã gồm 2 số của lớp và 2 số thứ tự. Ví dụ lớp 6/1, số thứ tự 5 thì mã là 6105.</p>
+      <button id="go" class="primary big">Tiếp tục</button>
     </div>`;
-  let loadedKey = '';
-  const loadNames = async () => {
-    const lop = $('#lop').value; if (!lop) return;
-    const key = lop; if (key === loadedKey) return; // tranh tai lai lam mat ten da chon
-    loadedKey = key;
-    const sel = $('#stt'); sel.disabled = true; sel.innerHTML = '<option>Đang tải...</option>';
+  const go = async () => {
+    const ma = $('#ma').value.trim();
+    if (!/^\d{4}$/.test(ma)) return alertBox('Em nhập đủ 4 số nhé.');
+    $('#go').disabled = true;
     try {
-      const { students } = await api('listStudents', { lop });
-      sel.innerHTML = '<option value="">Chọn tên em</option>' + students.map(s => `<option value="${s.stt}">${s.stt}. ${esc(s.ten)}</option>`).join('');
-      sel.disabled = false;
-    } catch (err) { loadedKey = ''; sel.innerHTML = '<option>Chưa tải được danh sách</option>'; alertBox(err.message); }
+      const d = await api('login', { ma }), st = d.student;
+      app().innerHTML = `<div class="card narrow center"><h1>Chào em!</h1>
+        <p>Em là <b>${esc(st.ten)}</b>, lớp ${esc(st.lop)}, số thứ tự ${esc(st.stt)} đúng không?</p>
+        <button id="yes" class="primary big">Đúng, vào học</button><button id="no" class="link">Không phải em, nhập lại mã</button></div>`;
+      $('#yes').onclick = () => { S.user = { lop: st.lop, stt: st.stt, ma }; S.data = d; sessionStorage.user = JSON.stringify(S.user); route(); };
+      $('#no').onclick = showLogin;
+    } catch (err) { alertBox(err.message); $('#go').disabled = false; }
   };
-  $('#lop').onchange = loadNames;
-  $('#go').onclick = async () => {
-    const lop = $('#lop').value, stt = $('#stt').value, ma = $('#ma').value.trim();
-    if (!lop || !stt || !ma) return alertBox('Em chọn lớp, tên và nhập mã nhé.');
-    try {
-      const d = await api('login', { lop, stt, ma });
-      S.user = { lop, stt, ma }; S.data = d; sessionStorage.user = JSON.stringify(S.user);
-      route();
-    } catch (err) { alertBox(err.message); }
-  };
+  $('#go').onclick = go;
+  $('#ma').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 async function refresh() { S.data = await api('login', S.user); }
 

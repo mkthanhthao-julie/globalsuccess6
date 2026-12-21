@@ -112,31 +112,30 @@ function viewPron() {
 // ---- Xep tang (sau bai tong ket Unit) ----
 const ORDER = ['nen', 'vung', 'vuon'];
 function viewTiers() {
-  const { students, results } = T.data;
-  const tk = T.tk || 'U1-TK';
-  const proposals = students.map(s => {
-    const r = results.find(x => x.stt == s.stt && x.taskId === tk);
-    const cur = s.tiers || {}; const next = { ...cur };
-    if (r && r.skillScores) for (const [k, v] of Object.entries(r.skillScores)) {
-      const i = ORDER.indexOf(cur[k]); if (i < 0) continue;
-      next[k] = v >= 8 ? ORDER[Math.min(2, i + 1)] : v < 5 ? ORDER[Math.max(0, i - 1)] : cur[k];
-    }
-    return { s, r, cur, next };
-  });
-  const cell = (p, k) => {
-    if (!p.cur[k]) return '<td class="muted">chưa có</td>';
-    const ch = p.next[k] !== p.cur[k];
-    return `<td>${p.r ? p.r.skillScores[k] + '/10<br>' : ''}<select data-stt="${p.s.stt}" data-k="${k}">${ORDER.map(o => `<option value="${o}" ${o === p.next[k] ? 'selected' : ''}>${TIERS[o]}</option>`).join('')}</select>${ch ? `<br><small class="${ORDER.indexOf(p.next[k]) > ORDER.indexOf(p.cur[k]) ? 'good' : 'bad'}">${TIERS[p.cur[k]]} → ${TIERS[p.next[k]]}</small>` : ''}</td>`;
+  const { students } = T.data, log = (T.data.tierLog || []).slice().sort((a, b) => a.time < b.time ? 1 : -1);
+  const days = 7, since = Date.now() - days * 864e5, recent = log.filter(x => new Date(x.time) >= since && x.nguon === 'Tự động');
+  const up = recent.filter(x => ORDER.indexOf(x.moi) > ORDER.indexOf(x.cu)).length, down = recent.filter(x => ORDER.indexOf(x.moi) < ORDER.indexOf(x.cu)).length;
+  const lastChange = (stt, k) => log.find(x => x.stt == stt && x.k === k);
+  const cell = (s, k) => {
+    const cur = (s.tiers || {})[k]; if (!cur) return '<td class="muted">chưa có</td>';
+    const l = lastChange(s.stt, k), arrow = l && l.cu ? `<br><small class="${ORDER.indexOf(l.moi) > ORDER.indexOf(l.cu) ? 'good' : 'bad'}">${TIERS[l.cu]} → ${TIERS[l.moi]} (${new Date(l.time).toLocaleDateString('vi-VN')})</small>` : '';
+    return `<td><select data-stt="${s.stt}" data-k="${k}" data-cur="${cur}">${ORDER.map(o => `<option value="${o}" ${o === cur ? 'selected' : ''}>${TIERS[o]}</option>`).join('')}</select>${arrow}</td>`;
   };
-  const up = proposals.reduce((n, p) => n + Object.keys(p.next).filter(k => ORDER.indexOf(p.next[k]) > ORDER.indexOf(p.cur[k])).length, 0);
-  const down = proposals.reduce((n, p) => n + Object.keys(p.next).filter(k => ORDER.indexOf(p.next[k]) < ORDER.indexOf(p.cur[k])).length, 0);
-  $('#view').innerHTML = `<div class="card"><p>Đề xuất dựa trên <b>Bài tổng kết Unit</b>: từ 8 điểm lên một tầng, dưới 5 điểm xuống một tầng. Cô sửa ô nào cũng được, rồi bấm Áp dụng.</p>
-    <p>Đề xuất: <b class="good">${up}</b> lượt lên tầng, <b class="bad">${down}</b> lượt xuống tầng.</p><button class="primary" id="apply">Áp dụng tầng mới cho lớp ${T.lop}</button></div>
+  const NG = { 'Tự động': 'tier vung', 'Cô chỉnh': 'tier vuon', 'Đầu vào': 'tier nen' };
+  $('#view').innerHTML = `<div class="card"><p><b>Máy tự cập nhật tầng</b> ngay khi học sinh nộp <b>Bài tổng kết Unit</b>, theo từng kỹ năng: từ 8 điểm lên một tầng, dưới 5 điểm xuống một tầng, còn lại giữ nguyên.</p>
+    <p>${days} ngày qua máy đã đổi: <b class="good">${up}</b> lượt lên tầng, <b class="bad">${down}</b> lượt xuống tầng.</p>
+    <p class="muted">Muốn chỉnh tay, cô đổi ô tầng của em đó rồi bấm Lưu. Lần chỉnh được ghi vào lịch sử bên dưới.</p>
+    <button class="primary" id="apply">Lưu tầng đã chỉnh</button></div>
     <div class="scroll"><table><tr><th>STT</th><th>Họ tên</th>${Object.values(SKILLS).map(s => `<th>${s}</th>`).join('')}</tr>
-    ${proposals.map(p => `<tr><td>${p.s.stt}</td><td>${esc(p.s.ten)}${p.r ? '' : '<br><small class="muted">chưa làm bài tổng kết</small>'}</td>${Object.keys(SKILLS).map(k => cell(p, k)).join('')}</tr>`).join('')}</table></div>`;
+    ${students.map(s => `<tr><td>${s.stt}</td><td>${esc(s.ten)}</td>${Object.keys(SKILLS).map(k => cell(s, k)).join('')}</tr>`).join('')}</table></div>
+    <div class="card"><h2>Lịch sử đổi tầng lớp ${T.lop}</h2>${log.length ? `<div class="scroll"><table><tr><th>Ngày</th><th>Học sinh</th><th>Bài</th><th>Kỹ năng</th><th>Điểm</th><th>Đổi tầng</th><th>Nguồn</th></tr>
+    ${log.map(x => `<tr><td>${new Date(x.time).toLocaleString('vi-VN')}</td><td>${x.stt}. ${esc(x.ten)}</td><td>${esc(x.bai ? taskName(x.bai) : '')}</td><td>${SKILLS[x.k] || esc(x.k)}</td><td>${x.diem === '' || x.diem == null ? '' : x.diem + '/10'}</td>
+      <td>${x.cu ? `${TIERS[x.cu]} → ` : ''}<b class="${!x.cu ? '' : ORDER.indexOf(x.moi) > ORDER.indexOf(x.cu) ? 'good' : 'bad'}">${TIERS[x.moi] || ''}</b></td><td><span class="${NG[x.nguon] || 'tier'}">${esc(x.nguon)}</span></td></tr>`).join('')}</table></div>` : '<p class="muted">Chưa có lần đổi tầng nào.</p>'}</div>`;
   $('#apply').onclick = async () => {
-    const changes = students.filter(s => s.tiers).map(s => ({ stt: s.stt, tiers: Object.fromEntries(Object.keys(SKILLS).map(k => [k, $(`select[data-stt="${s.stt}"][data-k="${k}"]`).value])) }));
-    await api('tSetTiers', { pw: T.pw, lop: T.lop, changes }); toast('Đã cập nhật tầng'); load();
+    const changed = new Set([...app().querySelectorAll('select[data-k]')].filter(x => x.value !== x.dataset.cur).map(x => x.dataset.stt));
+    if (!changed.size) return toast('Chưa có ô nào được chỉnh.');
+    const changes = [...changed].map(stt => ({ stt: +stt, tiers: Object.fromEntries(Object.keys(SKILLS).map(k => [k, $(`select[data-stt="${stt}"][data-k="${k}"]`).value])) }));
+    await api('tSetTiers', { pw: T.pw, lop: T.lop, changes }); toast(`Đã lưu tầng cho ${changes.length} em`); load();
   };
 }
 

@@ -8,6 +8,7 @@ const DemoServer = (() => {
   const key = (lop, stt) => lop + '#' + stt;
   const cfg = { vuon: 8, nen: 5, pw: '1234' };
   const tierOf = s => s >= cfg.vuon ? 'vuon' : s >= cfg.nen ? 'vung' : 'nen';
+  const logT = (D, lop, stt, o, n, bai, sc, nguon) => { D.log = D.log || []; Object.keys(n).filter(k => !o || o[k] !== n[k]).forEach(k => D.log.push({ time: new Date().toISOString(), lop, stt, ten: NAMES[stt - 1], bai, k, diem: sc && sc[k] != null ? sc[k] : '', cu: o ? o[k] : '', moi: n[k], nguon })); };
   const wait = v => new Promise(r => setTimeout(() => r(v), 250));
   // Ban thu: ma 4 so -> lop + so thu tu (6105 = lop 6/1, so 5).
   function auth(d) { const m = String(d.ma || '').trim(), lop = m[0] + '/' + m[1], stt = +m.slice(2); if (!/^6[1-47]\d\d$/.test(m) || stt < 1 || stt > NAMES.length) throw new Error('Mã chưa đúng. Mã gồm 2 số của lớp và 2 số thứ tự, ví dụ 6105.'); d.lop = lop; d.stt = stt; }
@@ -33,7 +34,9 @@ const DemoServer = (() => {
       const id = Date.now() + '' + Math.floor(Math.random() * 1000);
       D.results.push({ id, time: new Date().toISOString(), ...d, ma: undefined });
       let newTiers = null;
-      if (d.taskId === 'DAUVAO') { newTiers = Object.fromEntries(Object.entries(d.skillScores).map(([k, v]) => [k, tierOf(v)])); D.tiers[key(d.lop, d.stt)] = newTiers; }
+      const old = D.tiers[key(d.lop, d.stt)] || null;
+      if (d.taskId === 'DAUVAO') { newTiers = Object.fromEntries(Object.entries(d.skillScores).map(([k, v]) => [k, tierOf(v)])); D.tiers[key(d.lop, d.stt)] = newTiers; logT(D, d.lop, d.stt, old, newTiers, 'DAUVAO', d.skillScores, 'Đầu vào'); }
+      else if (d.taskId.endsWith('-TK') && old) { const O = ['nen', 'vung', 'vuon']; newTiers = { ...old }; Object.entries(d.skillScores || {}).forEach(([k, v]) => { const i = O.indexOf(old[k]); if (i >= 0) newTiers[k] = v >= cfg.vuon ? O[Math.min(2, i + 1)] : v < cfg.nen ? O[Math.max(0, i - 1)] : old[k]; }); D.tiers[key(d.lop, d.stt)] = newTiers; logT(D, d.lop, d.stt, old, newTiers, d.taskId, d.skillScores, 'Tự động'); }
       save(D); return wait({ ok: true, id, newTiers });
     },
     checkWriting: ({ text }) => {
@@ -67,10 +70,10 @@ const DemoServer = (() => {
       const D = db();
       const students = NAMES.map((ten, i) => ({ stt: i + 1, ten, tiers: D.tiers[key(lop, i + 1)] || null }));
       const results = D.results.filter(r => r.lop === lop).map(r => ({ ...r, approved: D.approve[r.id] || null }));
-      return wait({ students, results, assignments: D.assign });
+      return wait({ students, results, assignments: D.assign, tierLog: (D.log || []).filter(x => x.lop === lop) });
     },
     tApprove: ({ pw, items }) => { if (pw !== cfg.pw) throw new Error('Sai mật khẩu'); const D = db(); items.forEach(x => D.approve[x.id] = { diem: x.diem, nhanxet: x.nhanxet }); save(D); return wait({ ok: true }); },
-    tSetTiers: ({ pw, lop, changes }) => { if (pw !== cfg.pw) throw new Error('Sai mật khẩu'); const D = db(); changes.forEach(c => { D.tiers[key(lop, c.stt)] = c.tiers; }); save(D); return wait({ ok: true }); },
+    tSetTiers: ({ pw, lop, changes }) => { if (pw !== cfg.pw) throw new Error('Sai mật khẩu'); const D = db(); changes.forEach(c => { logT(D, lop, c.stt, D.tiers[key(lop, c.stt)] || null, c.tiers, '', null, 'Cô chỉnh'); D.tiers[key(lop, c.stt)] = c.tiers; }); save(D); return wait({ ok: true }); },
     tAssign: ({ pw, list }) => { if (pw !== cfg.pw) throw new Error('Sai mật khẩu'); const D = db(); D.assign = list; save(D); return wait({ ok: true }); }
   };
 })();

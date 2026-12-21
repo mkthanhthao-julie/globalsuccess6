@@ -447,7 +447,7 @@ function showResult(task, items, st, per, score, skillScores, r) {
   app().innerHTML = `<div class="card narrow center">
     <h1>${score}/10</h1><p>${score >= 8 ? 'Tuyệt vời!' : score >= 5 ? 'Khá lắm, luyện thêm để giỏi hơn nhé!' : 'Em làm lại để tiến bộ nhé, được làm bao nhiêu lần cũng được.'}</p>${skills}
     ${r && r.newTiers ? `<p>Tầng của em: ${Object.entries(r.newTiers).map(([k, v]) => `<span class="tier ${v}">${SKILLS[k]}: ${TIERS[v]}</span>`).join(' ')}</p>` : ''}
-    ${task.skill === 'tongket' ? '<p class="muted">Cô sẽ xem kết quả và xếp lại tầng cho Unit sau.</p>' : ''}
+    ${task.skill === 'tongket' ? '<p class="muted">Tầng mới của em đã được cập nhật cho Unit sau.</p>' : ''}
   </div><div class="card"><h2>Xem lại bài</h2><ol class="review">${rows}</ol></div>
   <div class="card center">${!task.once ? '<button id="again">Làm lại</button> ' : ''}<button class="primary" id="home">Về trang chủ</button></div>`;
   if ($('#again')) $('#again').onclick = () => task.id === 'TL' ? runItems(task) : startTask(task.id);

@@ -15,7 +15,7 @@ function lev(a, b) {
   for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[m][n];
 }
-function level(p) { return p >= 80 ? ['Tốt', 'good'] : p >= 50 ? ['Đạt', 'ok'] : ['Cần luyện', 'bad']; }
+function level(p) { return p >= 80 ? ['Tốt', 'good'] : p >= 50 ? ['Đạt', 'ok'] : ['Cần luyện thêm', 'bad']; }
 
 // ====== Goi may chu ======
 async function api(action, data = {}) {
@@ -303,7 +303,7 @@ function bindItem(it, i, s, task) {
         else s.answer.tries = s.tries;
         const [lv, cls] = level(sc.pct);
         const words = norm(it.text).split(' ').map((w, k) => `<span class="${sc.marks[k] ? 'w-ok' : 'w-bad'}">${esc(w)}</span>`).join(' ');
-        fb.innerHTML = `<span class="lv ${cls}">${lv} ${sc.pct}%</span> ${words} ${r.audio ? `<button class="say" data-mine="${r.audio}">▶️ Nghe lại giọng em</button>` : ''}
+        fb.innerHTML = `<span class="lv ${cls}">${sc.pct}% → ${lv}</span> ${words} ${r.audio ? `<button class="say" data-mine="${r.audio}">▶️ Nghe lại giọng em</button>` : ''}
           <br><small class="muted">${r.alts.length ? 'Máy nghe được: "' + esc(sc.heard || r.alts[0]) + '"' : 'Máy chưa nghe rõ, em đọc to hơn nhé.'} · Lần ${s.tries}, điểm cao nhất ${Math.round(s.score * 100)}%</small>`;
         const mine = $('[data-mine]', fb); if (mine) mine.onclick = () => new Audio(mine.dataset.mine).play();
       } catch (e) { fb.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
@@ -346,7 +346,7 @@ function bindItem(it, i, s, task) {
 // Chi dung o ban chay thu khi khung xem truoc chan micro: gia lap diem de xem tiep cac buoc.
 function demoSpeak(it, s, fb) {
   const b = document.createElement('button'); b.textContent = 'Giả lập điểm (chỉ bản chạy thử)';
-  b.onclick = () => { const pct = [40, 65, 85, 100][Math.floor(Math.random() * 4)]; s.tries = (s.tries || 0) + 1; s.score = Math.max(s.score || 0, pct / 100); s.answer = { pct: Math.round(s.score * 100), heard: '', tries: s.tries }; const [lv, c] = level(pct); fb.innerHTML = `<span class="lv ${c}">${lv} ${pct}%</span> <small class="muted">(điểm giả lập)</small>`; };
+  b.onclick = () => { const pct = [40, 65, 85, 100][Math.floor(Math.random() * 4)]; s.tries = (s.tries || 0) + 1; s.score = Math.max(s.score || 0, pct / 100); s.answer = { pct: Math.round(s.score * 100), heard: '', tries: s.tries }; const [lv, c] = level(pct); fb.innerHTML = `<span class="lv ${c}">${pct}% → ${lv}</span> <small class="muted">(điểm giả lập)</small>`; };
   fb.append(document.createElement('br'), b);
 }
 
@@ -438,7 +438,7 @@ function showResult(task, items, st, per, score, skillScores, r) {
     if (it.t === 'tf') ans = `Đáp án: ${it.a ? 'Đúng' : 'Sai'}`;
     if (it.t === 'gap') ans = `Đáp án: ${esc(it.a[0])}`;
     if (it.t === 'order') ans = `Câu đúng: ${esc(it.a)}`;
-    if (it.t === 'speak') ans = `${esc(it.text)}: ${st[i].answer.pct}% (${level(st[i].answer.pct)[0]})`;
+    if (it.t === 'speak') ans = `${esc(it.text)}: ${st[i].answer.pct}% → ${level(st[i].answer.pct)[0]}`;
     if (it.t === 'write') ans = `Điểm máy đề xuất ${st[i].firstReport.score}/10 (tính theo bài viết lần đầu), chờ cô duyệt. ${esc(st[i].firstReport.nhanXet || '')}${reportHtml(writingReport(st[i]), st[i].firstReport.score)}`;
     return `<li class="${ok}">${ans}${it.explain && per[i] < 1 ? `<br><small>${esc(it.explain)}</small>` : ''}</li>`;
   }).join('');

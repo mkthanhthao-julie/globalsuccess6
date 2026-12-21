@@ -86,8 +86,8 @@ function viewSubmissions() {
 // Bang chi tiet tung cau cua mot lan nop (giong ban nhan xet hoc sinh thay sau khi nop).
 function showDetail(td, rs, k) {
   const r = rs[k], d = r.details || [], TYPE = { mcq: 'Trắc nghiệm', tf: 'Đúng/Sai', gap: 'Điền từ', order: 'Sắp xếp câu', speak: 'Phát âm', write: 'Viết' };
-  const lv = p => p >= 80 ? ['Tốt', 'good'] : p >= 50 ? ['Đạt', 'ok'] : ['Cần luyện', 'bad'];
-  const mark = x => x.t === 'speak' || x.t === 'write' ? `<span class="lv ${lv(x.ok)[1]}">${lv(x.ok)[0]} ${x.ok}%</span>` : x.ok >= 100 ? '<span class="lv good">✓ Đúng</span>' : '<span class="lv bad">✗ Sai</span>';
+  const lv = p => p >= 80 ? ['Tốt', 'good'] : p >= 50 ? ['Đạt', 'ok'] : ['Cần luyện thêm', 'bad'];
+  const mark = x => x.t === 'speak' || x.t === 'write' ? `<span class="lv ${lv(x.ok)[1]}">${x.ok}% → ${lv(x.ok)[0]}</span>` : x.ok >= 100 ? '<span class="lv good">✓ Đúng</span>' : '<span class="lv bad">✗ Sai</span>';
   const ans = x => x.t === 'speak' ? (x.a ? `Máy nghe được: <i>${esc(x.a)}</i>` : '') + (x.tries ? ` <small class="muted">(${x.tries} lần đọc)</small>` : '') : esc(x.a);
   const sk = Object.entries(r.skillScores || {}).map(([s, v]) => `<span class="tier">${SKILLS[s] || s}: ${v}/10</span>`).join(' ');
   const wrong = d.filter(x => x.ok < (x.t === 'speak' || x.t === 'write' ? 50 : 100)).length;

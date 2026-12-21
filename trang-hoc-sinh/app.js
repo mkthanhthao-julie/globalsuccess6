@@ -190,7 +190,7 @@ function showHome() {
     <div class="top"><div><b>${esc(st.ten)}</b> · Lớp ${esc(st.lop)}</div><button class="link" id="out">Đổi tài khoản</button></div>
     <div class="card"><div class="tiers">${Object.keys(SKILLS).map(tierBadge).join('')}</div>
       <p class="muted">Tầng của em được xếp lại sau mỗi bài tổng kết Unit.</p></div>
-    ${units.length > 1 ? `<div class="tabs units">${units.map(u => `<button data-unit="${u}" class="${u === unit ? 'on' : ''}">Unit ${u}</button>`).join('')}</div>` : ''}
+    ${units.length > 1 ? (hks => hks.map(h => `<div class="tabs units">${hks.length > 1 ? `<span class="hk-lbl">Học kỳ ${h}</span>` : ''}${units.filter(u => (CONTENT.units[u].hk || 1) === h).map(u => `<button data-unit="${u}" class="${u === unit ? 'on' : ''}">Unit ${u}</button>`).join('')}</div>`).join(''))([...new Set(units.map(u => CONTENT.units[u].hk || 1))].sort()) : ''}
     <h2>Unit ${unit}: ${esc(U.title)}</h2>
     <div class="tasks">${cards}</div>
     <h2>Tự luyện</h2>
@@ -379,6 +379,21 @@ function gradeItem(it, s) {
   }
 }
 
+// Ghi lai em tra loi gi va dap an dung, de co xem chi tiet tung cau o trang giao vien.
+const cut = (x, n = 200) => String(x ?? '').slice(0, n);
+function ansInfo(it, s) {
+  const a = s.answer;
+  switch (it.t) {
+    case 'mcq': return { a: cut(a != null ? it.options[a] : ''), c: cut(it.options[it.a]) };
+    case 'tf': return { a: a == null ? '' : a ? 'Đúng' : 'Sai', c: it.a ? 'Đúng' : 'Sai' };
+    case 'gap': return { a: cut(a), c: cut(it.a[0]) };
+    case 'order': return { a: cut((a || []).join(' ')), c: cut(it.a) };
+    case 'speak': return { a: cut(a && a.heard), c: cut(it.text), tries: s.tries || (a && a.tries) || 1 };
+    case 'write': return { a: cut(s.first, 300) };
+  }
+  return {};
+}
+
 async function submitTask(task, items, st, t0) {
   // Kiem tra da lam du chua
   const missing = items.findIndex((it, i) => it.t === 'speak' ? st[i].score == null : it.t === 'write' ? !st[i].ai : st[i].answer == null || (Array.isArray(st[i].answer) && !st[i].answer.length));
@@ -403,7 +418,7 @@ async function submitTask(task, items, st, t0) {
   const payload = {
     ...S.user, taskId: task.id, skill: task.skill, tier: task.tier, score, skillScores,
     durationSec: Math.round((Date.now() - t0) / 1000), deviceId,
-    details: items.map((it, i) => ({ t: it.t, q: it.text || it.q || it.a || '', ok: Math.round(per[i] * 100) })),
+    details: items.map((it, i) => ({ t: it.t, sk: it.skill || task.skill, q: cut(it.text || it.q || it.a || ''), ok: Math.round(per[i] * 100), ...ansInfo(it, st[i]) })),
     speak: items.map((it, i) => it.t === 'speak' ? { word: it.text, pct: st[i].answer.pct, tries: st[i].tries } : null).filter(Boolean),
     writing: w >= 0 ? { v1: st[w].first, v2: st[w].text, aiScore: st[w].firstReport.score, aiComment: st[w].firstReport.nhanXet, errorsLeft: st[w].errors.length, checks: st[w].checks, flagged, report: writingReport(st[w]) } : null
   };

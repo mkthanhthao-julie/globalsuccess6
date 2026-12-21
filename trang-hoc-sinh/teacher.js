@@ -10,7 +10,8 @@ async function api(action, data = {}) {
 }
 function toast(m) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.append(d); setTimeout(() => d.remove(), 3500); }
 // Moi Unit trong content.js deu duoc doc (U1-B1 ... U6-TK, ca bai luyen them chi cho tang Vung).
-const TASKS = Object.entries(CONTENT.units).flatMap(([u, U]) => Object.entries(U.tasks).map(([id, t]) => ({ id, unit: +u, ...t })));
+const TASKS = Object.entries(CONTENT.units).flatMap(([u, U]) => Object.entries(U.tasks).map(([id, t]) => ({ id, unit: +u, hk: U.hk || 1, ...t })));
+// Unit 1-6 la Hoc ky 1; Unit co hk: 2 (Unit 7-12) la Hoc ky 2.
 const taskItems = t => [...Object.values(t.tiers || {}), ...Object.values(t.sections || {}).flatMap(x => Object.values(x))].flatMap(b => Array.isArray(b) ? b : b.items || []);
 const taskName = id => id === 'DAUVAO' ? 'Kiểm tra đầu vào' : id === 'TL' ? 'Tự luyện' : ((t => t ? `U${t.unit} · ${t.title}` : id)(TASKS.find(t => t.id === id)));
 function reportHtml(r, score) {
@@ -51,7 +52,8 @@ function viewSubmissions() {
   const { students, results } = T.data;
   const latest = results.slice().sort((a, b) => a.time < b.time ? 1 : -1)[0];
   const sel = T.task || (latest && latest.taskId) || 'U1-B1';
-  const opts = [['DAUVAO', 'Kiểm tra đầu vào'], ...TASKS.map(t => [t.id, `Unit ${t.unit} · ${t.title}`])].map(([id, n]) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const o = ([id, n]) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(n)}</option>`;
+  const opts = o(['DAUVAO', 'Kiểm tra đầu vào']) + [1, 2].map(h => (ts => ts.length ? `<optgroup label="Học kỳ ${h}">${ts.map(t => o([t.id, `Unit ${t.unit} · ${t.title}`])).join('')}</optgroup>` : '')(TASKS.filter(t => t.hk === h))).join('');
   const selT = TASKS.find(t => t.id === sel);
   const isWrite = sel === 'DAUVAO' || (selT && taskItems(selT).some(it => it.t === 'write'));
   const rows = students.map(s => {
@@ -63,17 +65,39 @@ function viewSubmissions() {
     const ap = last.approved;
     const writing = w ? `<details><summary>Xem bài viết ${need ? '<b class="bad">(cần cô xem)</b>' : ''}</summary><p><b>Bản đầu:</b> ${esc(w.v1)}</p><p><b>Bản đã sửa:</b> ${esc(w.v2)}</p><p class="muted">Máy: ${w.aiScore}/10. ${esc(w.aiComment || '')}</p>${w.report ? reportHtml(w.report, w.aiScore) : ''}</details>` : '';
     const approve = isWrite && w ? `<input class="diem" data-id="${last.id}" value="${ap ? ap.diem : w.aiScore}" style="width:60px;display:inline"> <input class="nx" data-id="${last.id}" value="${esc(ap ? ap.nhanxet : '')}" placeholder="Nhận xét" style="display:inline;width:180px"> ${ap ? '<span class="good">Đã duyệt</span>' : `<button class="ok1" data-id="${last.id}">Đồng ý</button>`}` : '';
-    return { s, flag: need ? 2 : dev ? 1 : 0, approved: !!ap, id: last.id, w, html: `<tr class="${need || dev ? 'flag' : ''}"><td>${s.stt}</td><td>${esc(s.ten)}${dev ? '<br><small class="bad">Cùng máy với bạn khác trong 30 phút</small>' : ''}</td>
-      <td>${rs[0].score}</td><td>${best.score}</td><td>${rs.length}</td><td>${new Date(last.time).toLocaleString('vi-VN')}</td><td>${writing}${approve}</td></tr>` };
+    return { s, flag: need ? 2 : dev ? 1 : 0, approved: !!ap, id: last.id, w, rs, html: `<tr class="${need || dev ? 'flag' : ''}"><td>${s.stt}</td><td>${esc(s.ten)}${dev ? '<br><small class="bad">Cùng máy với bạn khác trong 30 phút</small>' : ''}</td>
+      <td>${rs[0].score}<br><button class="det" data-stt="${s.stt}">Xem chi tiết</button></td><td>${best.score}</td><td>${rs.length}</td><td>${new Date(last.time).toLocaleString('vi-VN')}</td><td>${writing}${approve}</td></tr><tr class="detrow" id="det${s.stt}" hidden><td colspan="7"></td></tr>` };
   }).sort((a, b) => b.flag - a.flag);
   const pending = rows.filter(r => r.w && !r.approved && r.flag < 2);
   $('#view').innerHTML = `<div class="card"><label>Bài <select id="task">${opts}</select></label>
     ${isWrite ? `<button class="primary" id="all">Duyệt tất cả bài còn lại (${pending.length})</button> <small class="muted">Bài "cần cô xem" không được duyệt hàng loạt.</small>` : ''}</div>
     <div class="scroll"><table><tr><th>STT</th><th>Họ tên</th><th>Lần đầu</th><th>Cao nhất</th><th>Số lần</th><th>Nộp gần nhất</th><th>${isWrite ? 'Bài viết và duyệt' : ''}</th></tr>${rows.map(r => r.html).join('')}</table></div>`;
   $('#task').onchange = e => { T.task = e.target.value; render(); };
+  app().querySelectorAll('.det').forEach(b => b.onclick = () => {
+    const tr = $('#det' + b.dataset.stt), r = rows.find(x => x.s.stt == b.dataset.stt);
+    tr.hidden = !tr.hidden; b.textContent = tr.hidden ? 'Xem chi tiết' : 'Ẩn chi tiết';
+    if (!tr.hidden) showDetail(tr.firstChild, r.rs, r.rs.length - 1);
+  });
   const collect = id => ({ id, diem: +$(`.diem[data-id="${id}"]`).value, nhanxet: $(`.nx[data-id="${id}"]`).value });
   app().querySelectorAll('.ok1').forEach(b => b.onclick = async () => { await api('tApprove', { pw: T.pw, items: [collect(b.dataset.id)] }); toast('Đã duyệt'); load(); });
   if ($('#all')) $('#all').onclick = async () => { if (!pending.length) return; await api('tApprove', { pw: T.pw, items: pending.map(r => collect(r.id)) }); toast(`Đã duyệt ${pending.length} bài`); load(); };
+}
+
+// Bang chi tiet tung cau cua mot lan nop (giong ban nhan xet hoc sinh thay sau khi nop).
+function showDetail(td, rs, k) {
+  const r = rs[k], d = r.details || [], TYPE = { mcq: 'Trắc nghiệm', tf: 'Đúng/Sai', gap: 'Điền từ', order: 'Sắp xếp câu', speak: 'Phát âm', write: 'Viết' };
+  const lv = p => p >= 80 ? ['Tốt', 'good'] : p >= 50 ? ['Đạt', 'ok'] : ['Cần luyện', 'bad'];
+  const mark = x => x.t === 'speak' || x.t === 'write' ? `<span class="lv ${lv(x.ok)[1]}">${lv(x.ok)[0]} ${x.ok}%</span>` : x.ok >= 100 ? '<span class="lv good">✓ Đúng</span>' : '<span class="lv bad">✗ Sai</span>';
+  const ans = x => x.t === 'speak' ? (x.a ? `Máy nghe được: <i>${esc(x.a)}</i>` : '') + (x.tries ? ` <small class="muted">(${x.tries} lần đọc)</small>` : '') : esc(x.a);
+  const sk = Object.entries(r.skillScores || {}).map(([s, v]) => `<span class="tier">${SKILLS[s] || s}: ${v}/10</span>`).join(' ');
+  const wrong = d.filter(x => x.ok < (x.t === 'speak' || x.t === 'write' ? 50 : 100)).length;
+  td.innerHTML = `<div class="detail">
+    <div class="det-head">${rs.length > 1 ? `<label>Lần nộp <select class="lan">${rs.map((x, i) => `<option value="${i}" ${i === k ? 'selected' : ''}>Lần ${i + 1}: ${x.score}/10 · ${new Date(x.time).toLocaleString('vi-VN')}</option>`).join('')}</select></label>` : `<b>Lần nộp duy nhất: ${r.score}/10</b>`}
+      <span class="muted">Làm trong ${Math.round((r.durationSec || 0) / 60)} phút · ${d.length} câu, ${wrong} câu sai hoặc cần luyện</span></div>
+    ${sk ? `<div class="tiers">${sk}</div>` : ''}
+    ${d.length ? `<table class="det-tb"><tr><th>#</th><th>Kỹ năng</th><th>Câu hỏi / từ</th><th>Em trả lời</th><th>Đáp án đúng</th><th>Kết quả</th></tr>${d.map((x, i) => `<tr class="${x.ok < (x.t === 'speak' || x.t === 'write' ? 50 : 100) ? 'sai' : ''}"><td>${i + 1}</td><td>${SKILLS[x.sk] || ''}<br><small class="muted">${TYPE[x.t] || ''}</small></td><td>${esc(x.q)}</td><td>${x.a == null && x.t !== 'speak' ? '<small class="muted">(bài nộp trước khi có mục này)</small>' : ans(x)}</td><td>${esc(x.c ?? '')}</td><td>${mark(x)}</td></tr>`).join('')}</table>` : '<p class="muted">Lần nộp này không có chi tiết từng câu.</p>'}
+  </div>`;
+  const sel = $('.lan', td); if (sel) sel.onchange = e => showDetail(td, rs, +e.target.value);
 }
 
 // ---- Phat am ca lop ----
@@ -149,7 +173,8 @@ function viewAssign() {
   <table><tr><th>Bài</th><th>Giao sau</th><th>Mở</th><th>Hạn nộp</th><th>Nội dung</th><th>Link gửi học sinh</th></tr>
   ${[{ id: 'DAUVAO', title: 'Kiểm tra đầu vào', after: 'Đầu năm', unit: 0 }, ...TASKS].map((t, i, all) => { const a = list.find(x => x.task === t.id); const link = base + (t.id === 'DAUVAO' ? '' : '?bai=' + t.id);
     const on = a ? a.mo !== false : t.unit <= 1;
-    const head = t.unit && (!all[i - 1] || all[i - 1].unit !== t.unit) ? `<tr><th colspan="6">Unit ${t.unit}: ${esc(CONTENT.units[t.unit].title)}</th></tr>` : '';
+    const hkHead = t.unit && (!all[i - 1] || (all[i - 1].hk || 0) !== t.hk) ? `<tr class="hk-row"><th colspan="6">HỌC KỲ ${t.hk}</th></tr>` : '';
+    const head = hkHead + (t.unit && (!all[i - 1] || all[i - 1].unit !== t.unit) ? `<tr><th colspan="6">Unit ${t.unit}: ${esc(CONTENT.units[t.unit].title)}</th></tr>` : '');
     return `${head}<tr><td>${esc(t.title)}${t.onlyTier ? ` <span class="tier ${t.onlyTier}">chỉ tầng ${TIERS[t.onlyTier]}</span>` : ''}</td><td>${esc(t.after)}</td><td><input type="checkbox" data-mo="${t.id}" ${on ? 'checked' : ''} style="width:auto"></td><td><input type="date" data-han="${t.id}" value="${esc(a && a.han || '')}"></td><td><button data-xem="${t.id}">Xem nội dung</button></td><td><button data-copy="${esc(link)}">Sao chép link</button></td></tr>`; }).join('')}</table>
   <div class="card"><button class="primary" id="save">Lưu</button></div>`;
   app().querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.dataset.copy); toast('Đã sao chép link'); });
@@ -165,20 +190,25 @@ function viewAssign() {
 const LET = 'ABCDEFGH';
 const lines = n => '<div class="ws-lines">' + '<div></div>'.repeat(n) + '</div>';
 const blank = q => /_{2,}/.test(q) ? esc(q).replace(/_{2,}/g, '<span class="ws-blank"></span>') : esc(q) + ' <span class="ws-blank"></span>';
+// Chia cot dap an theo do dai: ngan thi 4 cot, vua thi 2 cot, dai thi 1 cot.
+const optCols = o => { const m = Math.max(...o.map(x => String(x).length)), n = o.length; return m <= 14 ? Math.min(n, 4) : n === 3 ? (m <= 24 ? 3 : 1) : n === 4 && m <= 32 ? 2 : n === 2 && m <= 40 ? 2 : 1; };
 function wsItem(it, i) {
-  const no = `<b class="ws-no">${i + 1}.</b> `;
+  const no = `<b class="ws-no">${i + 1}.</b>`;
   const ps = it.passage ? `<div class="ws-passage">${esc(it.passage).replace(/\n/g, '<br>')}</div>` : '';
+  const ear = it.audio ? '🎧 ' : '';
   switch (it.t) {
-    case 'mcq': return `<li class="ws-q">${ps}${no}${it.audio ? '🎧 ' : ''}${esc(it.q).replace(/_{2,}/g, '<span class="ws-blank"></span>')}<div class="ws-opts">${it.options.map((o, k) => `<span><b>${LET[k]}.</b> ${esc(o)}</span>`).join('')}</div></li>`;
-    case 'tf': return `<li class="ws-q ws-tf">${ps}${no}${it.audio ? '🎧 ' : ''}${esc(it.q)}<span class="ws-box">T</span><span class="ws-box">F</span></li>`;
-    case 'gap': return `<li class="ws-q">${ps}${no}${it.audio ? '🎧 ' : ''}${blank(it.q)}</li>`;
-    case 'order': return `<li class="ws-q">${no}${it.words.map(w => `<span class="ws-word">${esc(w)}</span>`).join(' ')}${lines(1)}</li>`;
-    case 'write': { const n = Math.max(5, Math.ceil((it.maxWords || 60) / 9)); return `<li class="ws-q">${no}${esc(it.prompt)} <i>(${it.minWords} – ${it.maxWords} từ)</i>${it.hints ? `<div class="ws-hint">Gợi ý: ${it.hints.map(esc).join(' · ')}</div>` : ''}${lines(n)}</li>`; }
-    default: return `<li class="ws-q">${no}${esc(it.text || it.q || '')}</li>`;
+    case 'mcq': return `<li class="ws-q">${ps}${no}<div>${ear}${esc(it.q).replace(/_{2,}/g, '<span class="ws-blank"></span>')}<div class="ws-opts c${optCols(it.options)}">${it.options.map((o, k) => `<span><b>${LET[k]}</b>${esc(o)}</span>`).join('')}</div></div></li>`;
+    case 'tf': return `<li class="ws-q">${ps}${no}<div class="ws-tfrow"><span>${ear}${esc(it.q)}</span><span class="ws-tfbox"><span class="ws-box">T</span><span class="ws-box">F</span></span></div></li>`;
+    case 'gap': return `<li class="ws-q">${ps}${no}<div>${ear}${blank(it.q)}</div></li>`;
+    case 'order': return `<li class="ws-q">${no}<div>${it.words.map(w => `<span class="ws-word">${esc(w)}</span>`).join('')}${lines(1)}</div></li>`;
+    case 'write': { const n = Math.max(5, Math.ceil((it.maxWords || 60) / 9)); return `<li class="ws-q">${no}<div>${esc(it.prompt)} <i>(${it.minWords} – ${it.maxWords} từ)</i>${it.hints ? `<div class="ws-hint">Gợi ý: ${it.hints.map(esc).join(' · ')}</div>` : ''}${lines(n)}</div></li>`; }
+    default: return `<li class="ws-q">${no}<div>${esc(it.text || it.q || '')}</div></li>`;
   }
 }
+// Loi dan ngan cho tung dang bai, de hoc sinh biet phai lam gi.
+const DO = { mcq: 'Khoanh tròn chữ cái trước đáp án đúng.', tf: 'Đánh dấu ✓ vào ô T (đúng) hoặc F (sai).', gap: 'Điền từ thích hợp vào chỗ trống.', order: 'Sắp xếp các từ thành câu đúng rồi viết lại.', write: 'Viết bài theo yêu cầu, chú ý chính tả và dấu câu.', speak: 'Đọc to mỗi từ / câu 3 lần, mỗi lần đọc xong đánh dấu một ô.' };
 function wsSpeak(items) {
-  return `<table class="ws-speak"><tr><th>#</th><th>Từ / câu</th><th>Nghĩa</th><th>Em đọc to 3 lần</th></tr>${items.map((it, i) => `<tr><td>${i + 1}</td><td><b>${it.emoji || ''} ${esc(it.text)}</b></td><td>${esc(it.vi || '')}</td><td class="ws-ticks">☐ ☐ ☐</td></tr>`).join('')}</table>`;
+  return `${(vi => `<table class="ws-speak"><tr><th style="width:8mm">#</th><th>Từ / câu</th>${vi ? '<th>Nghĩa</th>' : ''}<th>Đọc to 3 lần</th></tr>${items.map((it, i) => `<tr><td>${i + 1}</td><td><b>${esc(it.text)}</b></td>${vi ? `<td>${esc(it.vi || '')}</td>` : ''}<td class="ws-ticks">☐ ☐ ☐</td></tr>`).join('')}</table>`)(items.some(it => it.vi))}`;
 }
 function wsKeyItem(it, i) {
   const n = i + 1;
@@ -197,24 +227,26 @@ function wsBlock(title, b, ex) {
   const items = Array.isArray(b) ? b : b.items || [];
   const speakOnly = items.length && items.every(it => it.t === 'speak');
   const listen = b.script || items.some(it => it.audio);
-  const head = `<h3 class="ws-ex"><span>Exercise ${ex}</span> ${esc(title)}</h3>${b.intro ? `<p class="ws-intro">${esc(b.intro)}</p>` : ''}${listen ? '<p class="ws-note">🎧 Nghe bài trên web (máy đọc giọng chuẩn) hoặc nghe cô đọc, rồi làm bài.</p>' : ''}`;
+  const types = [...new Set(items.map(it => it.t))], pts = items.length;
+  const doTxt = types.map(t => DO[t]).filter(Boolean).join(' ');
+  const head = `<h3 class="ws-ex"><span>Exercise ${ex}.</span> ${esc(title || '')} <em>(${pts} câu)</em></h3><p class="ws-do">${listen ? '🎧 Nghe bài (trên web hoặc cô đọc). ' : ''}${esc(doTxt)}</p>${b.intro ? `<p class="ws-intro">${esc(b.intro)}</p>` : ''}`;
   const passage = b.passage ? `<div class="ws-passage">${esc(b.passage).replace(/\n/g, '<br>')}</div>` : '';
   const body = speakOnly ? wsSpeak(items) : `<ol class="ws-list">${items.map(wsItem).join('')}</ol>`;
   const key = items.map(wsKeyItem).filter(Boolean);
   const script = b.script ? b.script : items.filter(it => it.audio).map((it, i) => `${i + 1}. ${it.audio}`);
   return {
     html: `<section class="ws-block">${head}${passage}${body}</section>`,
-    key: (key.length || script.length) ? `<div class="ws-keyblock"><b>Exercise ${ex}.</b> ${key.join(' &nbsp; ')}${script.length ? `<div class="ws-script"><i>Bài nghe:</i> ${script.map(esc).join(' / ')}</div>` : ''}</div>` : ''
+    key: (key.length || script.length) ? `<div class="ws-keyblock"><b>Exercise ${ex}.</b> <span class="ws-keygrid">${key.map(k => `<span>${k}</span>`).join('')}</span>${script.length ? `<div class="ws-script"><i>Bài nghe:</i> ${script.map(esc).join(' / ')}</div>` : ''}</div>` : ''
   };
 }
 function wsSheet({ title, sub, tier, blocks }) {
   const parts = blocks.map((x, i) => wsBlock(x.title, x.b, i + 1));
   const sheet = `<article class="ws-sheet">
-    <header class="ws-top"><div>THCS Nguyễn Công Trứ · Tiếng Anh 6 Global Success</div><div>${tier ? `<span class="tier ${tier}">Tầng ${TIERS[tier]}</span>` : ''}</div></header>
-    <h1 class="ws-title">PHIẾU BÀI TẬP</h1><p class="ws-sub">${esc(title)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</p>
-    <div class="ws-info"><span>Họ và tên: <i></i></span><span>Lớp: <i></i></span><span>Ngày: <i></i></span><span>Điểm: <i></i></span></div>
+    <header class="ws-top"><div>THCS Nguyễn Công Trứ · Tiếng Anh 6 Global Success</div><div>${tier ? `<span class="tier">Tầng ${TIERS[tier]}</span>` : ''}</div></header>
+    <div class="ws-head"><div><h1 class="ws-title">PHIẾU BÀI TẬP</h1><p class="ws-sub">${esc(title)}${sub ? ` <small>· ${esc(sub)}</small>` : ''}</p></div><div class="ws-score">ĐIỂM</div></div>
+    <div class="ws-info"><span>Họ và tên: <i></i></span><span>Lớp: <i></i></span><span>Ngày: <i></i></span></div>
     ${parts.map(p => p.html).join('')}
-    <footer class="ws-foot">🌈 Cố lên! Làm xong em có thể luyện lại trên web bao nhiêu lần cũng được.</footer></article>`;
+    <footer class="ws-foot"><span>Làm xong, em luyện lại trên web bao nhiêu lần cũng được.</span><span>Chữ ký phụ huynh: ..................................</span></footer></article>`;
   const key = `<h3 class="ws-keytier">${tier ? `Tầng ${TIERS[tier]}` : 'Đáp án'}</h3>${parts.map(p => p.key).join('') || '<p class="ws-intro">Phần này không có đáp án cố định (luyện nói, cô chấm bài viết).</p>'}`;
   return { sheet, key, title };
 }

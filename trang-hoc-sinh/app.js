@@ -117,14 +117,17 @@ async function showLogin() {
       <label>Mã 4 số<input id="ma" inputmode="numeric" maxlength="4" placeholder="Ví dụ 6105"></label>
       <button id="go" class="primary">Vào học</button>
     </div>`;
+  let loadedKey = '';
   const loadNames = async () => {
     const lop = $('#lop').value, maVao = $('#maVao').value.trim(); if (!lop || !maVao) return;
+    const key = lop + '|' + maVao; if (key === loadedKey) return; // tranh tai lai lam mat ten da chon
+    loadedKey = key;
     const sel = $('#stt'); sel.disabled = true; sel.innerHTML = '<option>Đang tải...</option>';
     try {
       const { students } = await api('listStudents', { lop, maVao });
       sel.innerHTML = '<option value="">Chọn tên em</option>' + students.map(s => `<option value="${s.stt}">${s.stt}. ${esc(s.ten)}</option>`).join('');
       sel.disabled = false;
-    } catch (err) { sel.innerHTML = '<option>Chưa tải được danh sách</option>'; alertBox(err.message); }
+    } catch (err) { loadedKey = ''; sel.innerHTML = '<option>Chưa tải được danh sách</option>'; alertBox(err.message); }
   };
   $('#lop').onchange = loadNames; $('#maVao').onchange = loadNames;
   $('#go').onclick = async () => {

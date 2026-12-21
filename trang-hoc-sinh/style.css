@@ -39,3 +39,37 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; background: #ff
 .tabs button.on { background: var(--ink); color: #fff; }
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; z-index: 10; padding: 12px; }
 .report h3 { font-size: 16px; margin: 12px 0 4px; } .report table { margin: 4px 0; }
+
+.pv { max-width: 860px; width: 100%; max-height: 90vh; overflow: auto; } .pv-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; position: sticky; top: -16px; background: #fff; padding-top: 4px; }
+.pv-block { border-top: 1px solid #e3e8ef; padding-top: 6px; margin-top: 8px; } .pv-list li { margin: 6px 0; } .pv-passage { background: #f4f7fb; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+
+/* ===== Giao dien pastel tuoi sang ===== */
+:root { --blue: #6c8cf5; --green: #36b37e; --pink: #ff8fb3; --mint: #c8f2e1; --lav: #e3d9ff; --peach: #ffe3c7; --sky: #d4ecff; --ink: #3b3355; --muted: #7a7394; --line: #efe7fb; }
+body { font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif; background: #e8e0ff url(bg.svg) center / cover fixed no-repeat; color: var(--ink); }
+h1 { color: #6c5bd4; font-weight: 800; letter-spacing: .2px; } h2 { color: #7a5fd6; font-weight: 800; }
+.card, .item, .task { background: rgba(255,255,255,.93); border: 2px solid #fff; border-radius: 22px; box-shadow: 0 6px 18px rgba(120,100,200,.13); backdrop-filter: blur(2px); }
+.narrow { margin-top: 40px; }
+.narrow h1::before { content: "🌈 "; }
+select, input, textarea { border: 2px solid #e6dcff; border-radius: 14px; background: #fffdfd; }
+select:focus, input:focus, textarea:focus { outline: none; border-color: #b9a6ff; box-shadow: 0 0 0 4px #efe8ff; }
+button { border: 2px solid #e6dcff; border-radius: 999px; background: #fff; font-weight: 700; color: var(--ink); transition: transform .08s; }
+button:active { transform: scale(.96); }
+button.primary { background: linear-gradient(135deg, #ff9ec0, #a99bff); border-color: transparent; color: #fff; box-shadow: 0 4px 12px rgba(169,155,255,.4); }
+button.link { color: #7a5fd6; }
+.task:nth-child(4n+1) { border-left: 8px solid #ffc2d6; } .task:nth-child(4n+2) { border-left: 8px solid #bfe6ff; }
+.task:nth-child(4n+3) { border-left: 8px solid #c8f2e1; } .task:nth-child(4n) { border-left: 8px solid #ffe0b3; }
+.tier { border-radius: 999px; } .tier.nen { background: #d9f7e8; color: #23845a; } .tier.vung { background: #dcecff; color: #3a62c4; } .tier.vuon { background: #ffe5cc; color: #c0661d; }
+.n { background: linear-gradient(135deg, #ff9ec0, #a99bff); }
+.opt.sel { background: #a99bff; border-color: #a99bff; color: #fff; }
+.passage, .pv-passage { background: #fff8e6; border-left: 5px solid #ffd27a; border-radius: 14px; }
+.built { border: 2px dashed #c9b8ff; border-radius: 14px; background: #fbf9ff; }
+.comment { background: #eef6ff; border-radius: 12px; }
+.chip { background: #f1ecff; border-radius: 999px; }
+.demo { background: #fff4e0; border: 2px solid #ffe0b3; border-radius: 14px; }
+.toast { background: #6c5bd4; border-radius: 999px; }
+.tabs button.on { background: linear-gradient(135deg, #ff9ec0, #a99bff); color: #fff; border-color: transparent; }
+table { border-radius: 14px; overflow: hidden; } th { background: #f3eeff; color: #5b4bb8; } th, td { border-color: #efe7fb; }
+.lv.good { background: #d9f7e8; } .lv.ok { background: #fff3c4; } .lv.bad { background: #ffe1ea; }
+.sticky { box-shadow: 0 6px 20px rgba(120,100,200,.2); }
+.modal { background: rgba(80,60,140,.28); }
+.pv-head { background: rgba(255,255,255,.97); }

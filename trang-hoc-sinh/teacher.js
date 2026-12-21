@@ -142,15 +142,52 @@ function viewAssign() {
   const list = T.data.assignments || [];
   const base = location.href.replace(/giaovien\.html.*$/, '');
   $('#view').innerHTML = `<div class="card"><p>Bật bài cần giao và chọn hạn nộp. Bài chưa bật thì học sinh thấy "Chưa mở". Gửi link bài cho lớp qua Zalo; học sinh đăng nhập xong sẽ vào thẳng bài đó, đúng tầng của mình.</p></div>
-  <table><tr><th>Bài</th><th>Giao sau</th><th>Mở</th><th>Hạn nộp</th><th>Link gửi học sinh</th></tr>
+  <table><tr><th>Bài</th><th>Giao sau</th><th>Mở</th><th>Hạn nộp</th><th>Nội dung</th><th>Link gửi học sinh</th></tr>
   ${[{ id: 'DAUVAO', title: 'Kiểm tra đầu vào', after: 'Đầu năm' }, ...TASKS].map(t => { const a = list.find(x => x.task === t.id) || {}; const link = base + (t.id === 'DAUVAO' ? '' : '?bai=' + t.id);
-    return `<tr><td>${esc(t.title)}</td><td>${esc(t.after)}</td><td><input type="checkbox" data-mo="${t.id}" ${a.mo !== false ? 'checked' : ''} style="width:auto"></td><td><input type="date" data-han="${t.id}" value="${esc(a.han || '')}"></td><td><button data-copy="${esc(link)}">Sao chép link</button></td></tr>`; }).join('')}</table>
+    return `<tr><td>${esc(t.title)}</td><td>${esc(t.after)}</td><td><input type="checkbox" data-mo="${t.id}" ${a.mo !== false ? 'checked' : ''} style="width:auto"></td><td><input type="date" data-han="${t.id}" value="${esc(a.han || '')}"></td><td><button data-xem="${t.id}">Xem nội dung</button></td><td><button data-copy="${esc(link)}">Sao chép link</button></td></tr>`; }).join('')}</table>
   <div class="card"><button class="primary" id="save">Lưu</button></div>`;
   app().querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.dataset.copy); toast('Đã sao chép link'); });
+  app().querySelectorAll('[data-xem]').forEach(b => b.onclick = () => previewTask(b.dataset.xem));
   $('#save').onclick = async () => {
     const out = [{ task: 'DAUVAO' }, ...TASKS.map(t => ({ task: t.id }))].map(x => ({ task: x.task, mo: $(`[data-mo="${x.task}"]`).checked, han: $(`[data-han="${x.task}"]`).value }));
     await api('tAssign', { pw: T.pw, list: out }); toast('Đã lưu'); load();
   };
+}
+
+// ---- Xem truoc noi dung bai (giao vien xem du cac tang, co dap an) ----
+function itemHtml(it, i) {
+  const n = '', ex = it.explain ? `<br><small class="muted">Giải thích: ${esc(it.explain)}</small>` : '';
+  const au = it.audio ? `<div class="muted">🔊 Máy đọc: “${esc(it.audio)}”</div>` : '';
+  const ps = it.passage ? `<div class="pv-passage">${esc(it.passage).replace(/\n/g, '<br>')}</div>` : '';
+  switch (it.t) {
+    case 'speak': return `<li>${n}${it.emoji || ''} Đọc to: <b>${esc(it.text)}</b>${it.vi ? ` <span class="muted">(${esc(it.vi)})</span>` : ''}</li>`;
+    case 'mcq': return `<li>${ps}${au}${n}${esc(it.q)}<br>${it.options.map((o, k) => k === it.a ? `<span class="good">✔ ${esc(o)}</span>` : esc(o)).join(' · ')}${ex}</li>`;
+    case 'tf': return `<li>${ps}${au}${n}${esc(it.q)} <span class="good">→ ${it.a ? 'True' : 'False'}</span>${ex}</li>`;
+    case 'gap': return `<li>${ps}${au}${n}${esc(it.q)} <span class="good">→ ${esc((it.a || []).join(' / '))}</span>${ex}</li>`;
+    case 'order': return `<li>${n}Sắp xếp: ${esc(it.words.join(' / '))} <span class="good">→ ${esc(it.a)}</span></li>`;
+    case 'write': return `<li>${n}Viết: ${esc(it.prompt)} <span class="muted">(${it.minWords} đến ${it.maxWords} từ)</span>${it.hints ? `<br><small class="muted">Gợi ý: ${esc(it.hints.join(' | '))}</small>` : ''}</li>`;
+    default: return `<li>${n}${esc(JSON.stringify(it))}</li>`;
+  }
+}
+function blockHtml(title, b) {
+  const items = Array.isArray(b) ? b : b.items || [];
+  return `<div class="pv-block"><h3>${title}</h3>${b.intro ? `<p class="muted">${esc(b.intro)}</p>` : ''}${b.passage ? `<div class="pv-passage">${esc(b.passage).replace(/\n/g, '<br>')}</div>` : ''}${b.script ? `<div class="pv-passage"><b>Bài nghe:</b><br>${b.script.map(esc).join('<br>')}</div>` : ''}<ol class="pv-list">${items.map(itemHtml).join('')}</ol></div>`;
+}
+function previewTask(id) {
+  let title, body = '';
+  if (id === 'DAUVAO') {
+    const e = CONTENT.entry; title = e.title;
+    body = Object.entries(e.sections).map(([k, v]) => blockHtml(SKILLS[k], v)).join('');
+  } else {
+    const t = TASKS.find(x => x.id === id); title = t.title + ' · ' + t.after;
+    if (t.sections) body = Object.entries(t.sections).map(([k, tiers]) => `<h2>${SKILLS[k]}</h2>` + TIER_ORDER.filter(r => tiers[r]).map(r => blockHtml('Tầng ' + TIERS[r], tiers[r])).join('')).join('');
+    else body = TIER_ORDER.filter(r => t.tiers[r]).map(r => blockHtml('Tầng ' + TIERS[r], t.tiers[r])).join('');
+  }
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="card pv"><div class="pv-head"><h2>${esc(title)}</h2><button id="pvClose">Đóng</button></div><p class="muted">Đây là bản xem của cô, có đáp án. Học sinh chỉ thấy đúng tầng của mình và không thấy đáp án.</p>${body}</div>`;
+  document.body.append(m);
+  m.onclick = e => { if (e.target === m) m.remove(); };
+  m.querySelector('#pvClose').onclick = () => m.remove();
 }
 
 (async () => { if (sessionStorage.tpw) { T.pw = sessionStorage.tpw; return load(); } login(); })();

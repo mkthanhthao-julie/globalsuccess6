@@ -144,3 +144,20 @@ button.det { margin-top: 4px; padding: 3px 10px; font-size: 13px; }
 /* Nhom Unit theo hoc ky */
 .hk-lbl { align-self: center; font-weight: 800; font-size: 13px; color: #6c5bd4; margin-right: 4px; white-space: nowrap; }
 tr.hk-row th { background: #e9e3ff; color: #4b3bb0; letter-spacing: 1px; text-align: center; }
+
+/* ===== Phieu ket qua in A4 / PDF (hoc sinh va giao vien) ===== */
+.pk .pk-diem { font-size: 25px; line-height: 1.5; color: #1f2330; } .pk .pk-diem small { font-size: 13px; color: #6b7080; }
+.pk-info { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 3px 14px; margin: 6px 0 10px; font-size: 13px; }
+.pk-tb { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 12.5px; background: #fff; border-radius: 0; overflow: visible; }
+.pk-tb th, .pk-tb td { border: 1px solid var(--ln); padding: 4px 7px; position: static; background: #fff; color: #1f2330; overflow-wrap: break-word; }
+.pk-tb thead th { background: var(--soft); font-weight: 700; } .pk-tb tr { break-inside: avoid; } .pk-tb thead { display: table-header-group; }
+.pk-tb small { color: #555b6e; } .pk-tb .pk-kq { white-space: nowrap; font-weight: 700; color: #1d6b3e; }
+.pk-tb .pk-sai td { background: #fdf3f3; } .pk-tb .pk-sai .pk-kq { color: #b42318; }
+.pk-tb .pk-sk th { background: #fafafd; color: var(--ac); break-after: avoid; }
+.pk-sum th, .pk-sum td { text-align: center; }
+.pk-lb { margin: 8px 0 2px; font-weight: 700; break-after: avoid; } .pk-text { white-space: pre-wrap; } .pk-ul { margin: 2px 0; padding-left: 18px; }
+.pk-nx { margin-top: 12px; break-inside: avoid; } .pk .ws-foot { break-inside: avoid; padding-bottom: 14mm; }
+@media screen and (max-width: 600px) {
+  .pk.ws-sheet { padding: 14px 10px; } .pk .ws-head { grid-template-columns: 1fr 84px; } .pk-info { grid-template-columns: 1fr; }
+  .pk .ws-block { overflow-x: auto; } .ws-modal .pv-head { flex-wrap: wrap; }
+}

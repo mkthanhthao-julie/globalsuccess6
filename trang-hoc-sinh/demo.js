@@ -39,6 +39,10 @@ const DemoServer = (() => {
       else if (d.taskId.endsWith('-TK') && old) { const O = ['nen', 'vung', 'vuon']; newTiers = { ...old }; Object.entries(d.skillScores || {}).forEach(([k, v]) => { const i = O.indexOf(old[k]); if (i >= 0) newTiers[k] = v >= cfg.vuon ? O[Math.min(2, i + 1)] : v < cfg.nen ? O[Math.max(0, i - 1)] : old[k]; }); D.tiers[key(d.lop, d.stt)] = newTiers; logT(D, d.lop, d.stt, old, newTiers, d.taskId, d.skillScores, 'Tự động'); }
       save(D); return wait({ ok: true, id, newTiers });
     },
+    myResults: d => {
+      auth(d); const D = db(), mine = x => x.lop === d.lop && x.stt == d.stt;
+      return wait({ tiers: D.tiers[key(d.lop, d.stt)] || null, tierLog: (D.log || []).filter(mine), results: D.results.filter(r => mine(r) && r.taskId === d.taskId).map(r => ({ ...r, deviceId: undefined, approved: D.approve[r.id] || null })) });
+    },
     checkWriting: ({ text }) => {
       // Ban thu: kiem tra theo quy tac don gian. Ban that dung AI (Gemini) theo khung cham cua co.
       const loi = [];

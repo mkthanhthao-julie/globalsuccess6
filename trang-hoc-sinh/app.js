@@ -182,14 +182,14 @@ function showHome() {
     return `<div class="task ${locked ? 'locked' : ''}">
       <div><b>${esc(t.title)}</b> ${skillTier}<br><small class="muted">${SKILLS[t.skill] || 'Tổng kết'} · ${esc(t.after)}${a && a.han ? ' · Hạn: ' + esc(a.han) : ''}</small><br>${status}
       ${r && r.nhanxet ? `<div class="comment">Cô nhận xét: ${esc(r.nhanxet)}</div>` : ''}</div>
-      ${open && !locked ? `<button data-task="${id}">${r ? 'Luyện lại' : 'Làm bài'}</button>` : locked ? '<small>Đã nộp</small>' : '<small>Chưa mở</small>'}
+      <div class="acts">${r ? `<button data-xem="${id}">Xem lại bài</button>` : ''}${open && !locked ? `<button data-task="${id}">${r ? 'Luyện lại' : 'Làm bài'}</button>` : locked ? '<small>Đã nộp</small>' : r ? '' : '<small>Chưa mở</small>'}</div>
     </div>`;
   }).join('');
   const weak = S.data.weakWords || [];
   app().innerHTML = `
     <div class="top"><div><b>${esc(st.ten)}</b> · Lớp ${esc(st.lop)}</div><button class="link" id="out">Đổi tài khoản</button></div>
     <div class="card"><div class="tiers">${Object.keys(SKILLS).map(tierBadge).join('')}</div>
-      <p class="muted">Tầng của em được xếp lại sau mỗi bài tổng kết Unit.</p></div>
+      <p class="muted">Tầng của em được xếp lại sau mỗi bài tổng kết Unit.</p>${res.DAUVAO ? '<button data-xem="DAUVAO">Xem lại bài kiểm tra đầu vào</button>' : ''}</div>
     ${units.length > 1 ? (hks => hks.map(h => `<div class="tabs units">${hks.length > 1 ? `<span class="hk-lbl">Học kỳ ${h}</span>` : ''}${units.filter(u => (CONTENT.units[u].hk || 1) === h).map(u => `<button data-unit="${u}" class="${u === unit ? 'on' : ''}">Unit ${u}</button>`).join('')}</div>`).join(''))([...new Set(units.map(u => CONTENT.units[u].hk || 1))].sort()) : ''}
     <h2>Unit ${unit}: ${esc(U.title)}</h2>
     <div class="tasks">${cards}</div>
@@ -198,8 +198,20 @@ function showHome() {
       <p class="muted">Em có thể làm lại bất kỳ bài nào, bao nhiêu lần cũng được.</p></div>`;
   $('#out').onclick = () => { sessionStorage.removeItem('user'); S = { user: null, data: null }; showLogin(); };
   app().querySelectorAll('[data-task]').forEach(b => b.onclick = () => startTask(b.dataset.task));
+  app().querySelectorAll('[data-xem]').forEach(b => b.onclick = () => reviewTask(b.dataset.xem, b));
   app().querySelectorAll('[data-unit]').forEach(b => b.onclick = () => { S.unit = +b.dataset.unit; showHome(); });
   if ($('#tl')) $('#tl').onclick = () => runItems({ id: 'TL', title: 'Tự luyện từ vựng', skill: 'noi', tier: '', intro: 'Luyện lại các từ em đọc chưa tốt.', items: weak.map(w => ({ t: 'speak', text: w })) });
+}
+
+// Xem lai bai da nop (chi xem va in, khong lam lai). May chu chi tra bai cua dung em dang dang nhap.
+async function reviewTask(id, btn) {
+  btn.disabled = true;
+  try {
+    const d = await api('myResults', { ...S.user, taskId: id }), st = S.data.student;
+    if (!d.results.length) throw new Error('Không tìm thấy bài đã nộp.');
+    Phieu.openAll({ ...st, tiers: d.tiers }, st.lop, d.results.sort((a, b) => a.time < b.time ? -1 : 1), d.tierLog);
+  } catch (e) { alertBox('Chưa mở được bài: ' + e.message); }
+  btn.disabled = false;
 }
 
 // ====== Bat dau bai ======

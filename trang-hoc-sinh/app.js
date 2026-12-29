@@ -426,11 +426,11 @@ async function submitTask(task, items, st, t0) {
   try {
     const r = await api('submit', payload);
     await refresh();
-    showResult(task, items, st, per, score, skillScores, r);
+    showResult(task, items, st, per, score, skillScores, r, payload);
   } catch (e) { alertBox('Nộp chưa được: ' + e.message); $('#submit').disabled = false; $('#submit').textContent = 'Nộp bài'; }
 }
 
-function showResult(task, items, st, per, score, skillScores, r) {
+function showResult(task, items, st, per, score, skillScores, r, payload) {
   const rows = items.map((it, i) => {
     const ok = per[i] >= 0.8 ? 'good' : per[i] >= 0.5 ? 'ok' : 'bad';
     let ans = '';
@@ -449,8 +449,10 @@ function showResult(task, items, st, per, score, skillScores, r) {
     ${r && r.newTiers ? `<p>Tầng của em: ${Object.entries(r.newTiers).map(([k, v]) => `<span class="tier ${v}">${SKILLS[k]}: ${TIERS[v]}</span>`).join(' ')}</p>` : ''}
     ${task.skill === 'tongket' ? '<p class="muted">Tầng mới của em đã được cập nhật cho Unit sau.</p>' : ''}
   </div><div class="card"><h2>Xem lại bài</h2><ol class="review">${rows}</ol></div>
-  <div class="card center">${!task.once ? '<button id="again">Làm lại</button> ' : ''}<button class="primary" id="home">Về trang chủ</button></div>`;
+  <div class="card center">${!task.once ? '<button id="again">Làm lại</button> ' : ''}<button id="phieu">🖨️ In / Lưu PDF</button> <button class="primary" id="home">Về trang chủ</button></div>`;
   if ($('#again')) $('#again').onclick = () => task.id === 'TL' ? runItems(task) : startTask(task.id);
+  const st0 = S.data.student, rec = { ...payload, ten: st0.ten, lop: st0.lop, stt: st0.stt, time: Date.now(), tiers: r && r.newTiers, lan: task.once ? 0 : S.data.results?.[task.id]?.attempts };
+  $('#phieu').onclick = () => Phieu.open([{ recs: [rec], file: Phieu.fileName(rec) }]);
   $('#home').onclick = () => route();
 }
 

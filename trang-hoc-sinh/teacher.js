@@ -66,14 +66,30 @@ function viewSubmissions() {
     const writing = w ? `<details><summary>Xem bài viết ${need ? '<b class="bad">(cần cô xem)</b>' : ''}</summary><p><b>Bản đầu:</b> ${esc(w.v1)}</p><p><b>Bản đã sửa:</b> ${esc(w.v2)}</p><p class="muted">Máy: ${w.aiScore}/10. ${esc(w.aiComment || '')}</p>${w.report ? reportHtml(w.report, w.aiScore) : ''}</details>` : '';
     const approve = isWrite && w ? `<input class="diem" data-id="${last.id}" value="${ap ? ap.diem : w.aiScore}" style="width:60px;display:inline"> <input class="nx" data-id="${last.id}" value="${esc(ap ? ap.nhanxet : '')}" placeholder="Nhận xét" style="display:inline;width:180px"> ${ap ? '<span class="good">Đã duyệt</span>' : `<button class="ok1" data-id="${last.id}">Đồng ý</button>`}` : '';
     return { s, flag: need ? 2 : dev ? 1 : 0, approved: !!ap, id: last.id, w, rs, html: `<tr class="${need || dev ? 'flag' : ''}"><td>${s.stt}</td><td>${esc(s.ten)}${dev ? '<br><small class="bad">Cùng máy với bạn khác trong 30 phút</small>' : ''}</td>
-      <td>${rs[0].score}<br><button class="det" data-stt="${s.stt}">Xem chi tiết</button></td><td>${best.score}</td><td>${rs.length}</td><td>${new Date(last.time).toLocaleString('vi-VN')}</td><td>${writing}${approve}</td></tr><tr class="detrow" id="det${s.stt}" hidden><td colspan="7"></td></tr>` };
+      <td>${rs[0].score}<br><button class="det" data-stt="${s.stt}">Xem chi tiết</button><br><button class="det phieu" data-stt="${s.stt}">🖨️ Phiếu kết quả</button></td><td>${best.score}</td><td>${rs.length}</td><td>${new Date(last.time).toLocaleString('vi-VN')}</td><td>${writing}${approve}</td></tr><tr class="detrow" id="det${s.stt}" hidden><td colspan="7"></td></tr>` };
   }).sort((a, b) => b.flag - a.flag);
   const pending = rows.filter(r => r.w && !r.approved && r.flag < 2);
   $('#view').innerHTML = `<div class="card"><label>Bài <select id="task">${opts}</select></label>
-    ${isWrite ? `<button class="primary" id="all">Duyệt tất cả bài còn lại (${pending.length})</button> <small class="muted">Bài "cần cô xem" không được duyệt hàng loạt.</small>` : ''}</div>
+    ${isWrite ? `<button class="primary" id="all">Duyệt tất cả bài còn lại (${pending.length})</button> <small class="muted">Bài "cần cô xem" không được duyệt hàng loạt.</small>` : ''}
+    <button id="phieuLop">🖨️ In phiếu cả lớp</button></div>
     <div class="scroll"><table><tr><th>STT</th><th>Họ tên</th><th>Lần đầu</th><th>Cao nhất</th><th>Số lần</th><th>Nộp gần nhất</th><th>${isWrite ? 'Bài viết và duyệt' : ''}</th></tr>${rows.map(r => r.html).join('')}</table></div>`;
   $('#task').onchange = e => { T.task = e.target.value; render(); };
-  app().querySelectorAll('.det').forEach(b => b.onclick = () => {
+  app().querySelectorAll('.phieu').forEach(b => b.onclick = () => {
+    const { s, rs } = rows.find(x => x.s.stt == b.dataset.stt);
+    Phieu.open(rs.map((r, i) => { const rec = toRec(s, r, rs, i); return { label: `Lần ${i + 1}: ${r.score}/10 · ${new Date(r.time).toLocaleString('vi-VN')}`, recs: [rec], file: Phieu.fileName(rec) }; }), rs.length - 1);
+  });
+  // In mot lan cho ca lop, xep theo so thu tu, moi em bat dau o trang moi.
+  const done = rows.filter(r => r.rs).sort((a, b) => a.s.stt - b.s.stt);
+  $('#phieuLop').onclick = () => {
+    if (!done.length) return toast('Bài này chưa có em nào nộp.');
+    const pick = f => done.map(({ s, rs }) => { const i = f(rs); return toRec(s, rs[i], rs, i); });
+    const file = `Phieu ket qua ca lop ${T.lop} - ${sel}`, all = [
+      { label: 'Lần gần nhất', recs: pick(rs => rs.length - 1), file },
+      { label: 'Lần điểm cao nhất', recs: pick(rs => rs.reduce((m, r, i) => r.score > rs[m].score ? i : m, 0)), file },
+      { label: 'Lần đầu', recs: pick(() => 0), file }];
+    Phieu.open(done.some(r => r.rs.length > 1) ? all : all.slice(0, 1));
+  };
+  app().querySelectorAll('.det:not(.phieu)').forEach(b => b.onclick = () => {
     const tr = $('#det' + b.dataset.stt), r = rows.find(x => x.s.stt == b.dataset.stt);
     tr.hidden = !tr.hidden; b.textContent = tr.hidden ? 'Xem chi tiết' : 'Ẩn chi tiết';
     if (!tr.hidden) showDetail(tr.firstChild, r.rs, r.rs.length - 1);
@@ -82,6 +98,17 @@ function viewSubmissions() {
   app().querySelectorAll('.ok1').forEach(b => b.onclick = async () => { await api('tApprove', { pw: T.pw, items: [collect(b.dataset.id)] }); toast('Đã duyệt'); load(); });
   if ($('#all')) $('#all').onclick = async () => { if (!pending.length) return; await api('tApprove', { pw: T.pw, items: pending.map(r => collect(r.id)) }); toast(`Đã duyệt ${pending.length} bài`); load(); };
 }
+
+// Tang cua em ngay sau lan nop nay: uu tien dong lich su do chinh bai nay tao ra, roi den lan doi gan nhat truoc do.
+function tiersAfter(s, r) {
+  if (!s.tiers || !(r.taskId === 'DAUVAO' || /-TK$/.test(r.taskId))) return null;
+  const log = (T.data.tierLog || []).filter(x => x.stt == s.stt).sort((a, b) => a.time < b.time ? -1 : 1);
+  return Object.fromEntries(Object.keys(SKILLS).map(k => {
+    const l = log.filter(x => x.k === k), own = l.find(x => x.bai === r.taskId), before = l.filter(x => x.time <= r.time).pop(), after = l.find(x => x.time > r.time);
+    return [k, own ? own.moi : before ? before.moi : after && after.cu ? after.cu : s.tiers[k]];
+  }));
+}
+const toRec = (s, r, rs, i) => ({ ...r, ten: s.ten, lop: T.lop, stt: s.stt, tiers: tiersAfter(s, r), lan: rs.length > 1 ? `${i + 1}/${rs.length}` : 0 });
 
 // Bang chi tiet tung cau cua mot lan nop (giong ban nhan xet hoc sinh thay sau khi nop).
 function showDetail(td, rs, k) {

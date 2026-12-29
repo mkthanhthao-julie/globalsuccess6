@@ -161,3 +161,5 @@ tr.hk-row th { background: #e9e3ff; color: #4b3bb0; letter-spacing: 1px; text-al
   .pk.ws-sheet { padding: 14px 10px; } .pk .ws-head { grid-template-columns: 1fr 84px; } .pk-info { grid-template-columns: 1fr; }
   .pk .ws-block { overflow-x: auto; } .ws-modal .pv-head { flex-wrap: wrap; }
 }
+
+.acts { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; }

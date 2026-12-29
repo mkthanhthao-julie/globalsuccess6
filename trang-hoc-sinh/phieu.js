@@ -86,5 +86,19 @@ const Phieu = (() => {
     m.onclick = e => { if (e.target === m) m.remove(); };
   }
   const fileName = r => `Phieu ket qua ${r.lop} - ${String(r.stt).padStart(2, '0')} ${r.ten} - ${r.taskId}`;
-  return { open, fileName };
+  // Tang cua em ngay sau lan nop nay: uu tien dong lich su do chinh bai nay tao ra, roi den lan doi gan nhat truoc do.
+  function tiersAfter(s, r, tierLog) {
+    if (!s.tiers || !(r.taskId === 'DAUVAO' || /-TK$/.test(r.taskId))) return null;
+    const log = (tierLog || []).filter(x => x.stt == s.stt).sort((a, b) => a.time < b.time ? -1 : 1);
+    return Object.fromEntries(Object.keys(SKILLS).map(k => {
+      const l = log.filter(x => x.k === k), own = l.find(x => x.bai === r.taskId), before = l.filter(x => x.time <= r.time).pop(), after = l.find(x => x.time > r.time);
+      return [k, own ? own.moi : before ? before.moi : after && after.cu ? after.cu : s.tiers[k]];
+    }));
+  }
+  const toRec = (s, lop, rs, i, log) => ({ ...rs[i], ten: s.ten, lop, stt: s.stt, tiers: tiersAfter(s, rs[i], log), lan: rs.length > 1 ? `${i + 1}/${rs.length}` : 0 });
+  // Mo phieu cua mot em voi moi lan nop (rs xep tu cu den moi), mac dinh lan gan nhat.
+  function openAll(s, lop, rs, log) {
+    open(rs.map((r, i) => { const rec = toRec(s, lop, rs, i, log); return { label: `Lần ${i + 1}: ${r.score}/10 · ${new Date(r.time).toLocaleString('vi-VN')}`, recs: [rec], file: fileName(rec) }; }), rs.length - 1);
+  }
+  return { open, openAll, toRec, fileName };
 })();

@@ -76,13 +76,13 @@ function viewSubmissions() {
   $('#task').onchange = e => { T.task = e.target.value; render(); };
   app().querySelectorAll('.phieu').forEach(b => b.onclick = () => {
     const { s, rs } = rows.find(x => x.s.stt == b.dataset.stt);
-    Phieu.open(rs.map((r, i) => { const rec = toRec(s, r, rs, i); return { label: `Lần ${i + 1}: ${r.score}/10 · ${new Date(r.time).toLocaleString('vi-VN')}`, recs: [rec], file: Phieu.fileName(rec) }; }), rs.length - 1);
+    Phieu.openAll(s, T.lop, rs, T.data.tierLog);
   });
   // In mot lan cho ca lop, xep theo so thu tu, moi em bat dau o trang moi.
   const done = rows.filter(r => r.rs).sort((a, b) => a.s.stt - b.s.stt);
   $('#phieuLop').onclick = () => {
     if (!done.length) return toast('Bài này chưa có em nào nộp.');
-    const pick = f => done.map(({ s, rs }) => { const i = f(rs); return toRec(s, rs[i], rs, i); });
+    const pick = f => done.map(({ s, rs }) => { const i = f(rs); return Phieu.toRec(s, T.lop, rs, i, T.data.tierLog); });
     const file = `Phieu ket qua ca lop ${T.lop} - ${sel}`, all = [
       { label: 'Lần gần nhất', recs: pick(rs => rs.length - 1), file },
       { label: 'Lần điểm cao nhất', recs: pick(rs => rs.reduce((m, r, i) => r.score > rs[m].score ? i : m, 0)), file },
@@ -98,17 +98,6 @@ function viewSubmissions() {
   app().querySelectorAll('.ok1').forEach(b => b.onclick = async () => { await api('tApprove', { pw: T.pw, items: [collect(b.dataset.id)] }); toast('Đã duyệt'); load(); });
   if ($('#all')) $('#all').onclick = async () => { if (!pending.length) return; await api('tApprove', { pw: T.pw, items: pending.map(r => collect(r.id)) }); toast(`Đã duyệt ${pending.length} bài`); load(); };
 }
-
-// Tang cua em ngay sau lan nop nay: uu tien dong lich su do chinh bai nay tao ra, roi den lan doi gan nhat truoc do.
-function tiersAfter(s, r) {
-  if (!s.tiers || !(r.taskId === 'DAUVAO' || /-TK$/.test(r.taskId))) return null;
-  const log = (T.data.tierLog || []).filter(x => x.stt == s.stt).sort((a, b) => a.time < b.time ? -1 : 1);
-  return Object.fromEntries(Object.keys(SKILLS).map(k => {
-    const l = log.filter(x => x.k === k), own = l.find(x => x.bai === r.taskId), before = l.filter(x => x.time <= r.time).pop(), after = l.find(x => x.time > r.time);
-    return [k, own ? own.moi : before ? before.moi : after && after.cu ? after.cu : s.tiers[k]];
-  }));
-}
-const toRec = (s, r, rs, i) => ({ ...r, ten: s.ten, lop: T.lop, stt: s.stt, tiers: tiersAfter(s, r), lan: rs.length > 1 ? `${i + 1}/${rs.length}` : 0 });
 
 // Bang chi tiet tung cau cua mot lan nop (giong ban nhan xet hoc sinh thay sau khi nop).
 function showDetail(td, rs, k) {
